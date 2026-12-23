@@ -40,6 +40,8 @@ For an offline Debug check, launch with `--check-skydive-voice`. The app renders
 4. **Stop the test session.** That first run starts real screen and microphone sharing with OpenAI and enables phone control. Tap the Live Activity to return to PocketGlide, then tap **Stop session**. An already running session ignores a second start.
 5. **Use either trigger.** Say **“Hey Siri, start Skydive”** on the iPhone. For the button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select the saved **Start Skydive** shortcut. Press and hold the button. Both triggers use the same automatic recovery workflow.
 
+**Seeing a colored card in another language?** On iOS 27, Shortcuts can show an Apple Intelligence summary that translates “Skydive” literally. Tap **Edit** to inspect the actual actions. The first action should be **Start Skydive Automatically** from PocketGlide. To skip the generated summary for all shortcuts, choose [Settings → Apps → Shortcuts → Open Shortcuts To → Editor](https://matthewcassinelli.com/ios-27-open-shortcuts-to-editor-instead-of-describe-a-shortcut/) if available.
+
 ### If Siri says “I don’t understand”
 
 - **Try the tile first.** If it fails, resolve any remaining permissions or setup errors in Shortcuts and PocketGlide. If you denied access, review the shortcut’s **Details → Privacy** settings and run it again.
