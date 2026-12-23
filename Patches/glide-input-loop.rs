@@ -94,7 +94,7 @@ async fn run_png_input_probe(
                             if let Some((client, id)) = keyboard.as_mut() {
                                 let mut sink = HidKeyboardStateSink { universal_hid: client, keyboard_service_id: *id };
                                 let mut keys = InputCleanupState::default();
-                                if let Err(error) = handle_keyboard_intent_with_sink(intent, &mut keys, &mut sink).await {
+                                if let Err(error) = send_probe_tap(intent, &mut keys, &mut sink).await {
                                     cleanup_inputs(&mut keys, client, *id, &mut indigo_hid).await;
                                     break 'probe Err(error);
                                 }
@@ -130,4 +130,37 @@ async fn run_png_input_probe(
     drop(keyboard);
     cleanup_inputs(&mut cleanup, &mut universal_hid, 0, &mut indigo_hid).await;
     result
+}
+
+
+// Give iOS a separate modifier-down report before sending the key.
+// A simultaneous report can insert the bare letter instead of Command-A/C/V.
+// Keep cleanup state accurate until each release has completed.
+async fn send_probe_tap(
+    intent: KeyboardIntent,
+    keys: &mut InputCleanupState,
+    sink: &mut impl KeyboardStateSink,
+) -> Result<(), PublicFailure> {
+    let KeyboardIntent::Tap { usage, modifiers } = intent else {
+        return Err(invalid_keyboard_transition());
+    };
+    if modifiers == 0 {
+        return handle_keyboard_intent_with_sink(intent, keys, sink).await;
+    }
+    let mut held = BTreeMap::new();
+    for bit in 0..8 {
+        if modifiers & (1 << bit) != 0 { held.insert(0xE0 + bit, 0u8); }
+    }
+    if held.contains_key(&usage) { return Err(invalid_keyboard_transition()); }
+    let mut chord = held.clone();
+    chord.insert(usage, 0);
+    for report in [held.clone(), chord, held, BTreeMap::new()] {
+        sink.replace(keyboard_usages(&report)?).await
+            .map_err(|error| classify_hid_error(error, "keyboard_input"))?;
+        keys.pressed_keys = report;
+        if !keys.pressed_keys.is_empty() {
+            tokio::time::sleep(Duration::from_millis(55)).await;
+        }
+    }
+    Ok(())
 }

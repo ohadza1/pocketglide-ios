@@ -73,6 +73,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var microphone: RTCAudioTrack?
     private var contactTimeout: Task<Void,Never>?
     private var feedback = NavigationFeedback()
+    private var typingRecovery = TypingRecovery()
+    private var noticeInHebrew = false
+    private var checkAfterHebrew = false
     private var contactStart = 0.0
     private var lastMovement = 0.0
     private var touching = false
@@ -238,6 +241,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         guard streaming else { return }
         transition = UUID()
         cancelContact()
+        typingRecovery = TypingRecovery()
+        checkAfterHebrew = false
         armed = false
         paused = true
         shareAfter = .distantFuture
@@ -258,6 +263,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         guard active, leftApp != value else { return }
         cancelContact()
         leftApp = value
+        typingRecovery = TypingRecovery()
+        checkAfterHebrew = false
         guard connected else {
             if value && !shortcutSession { stop("Stay in PocketGlide while the session connects.", .setupInterrupted) }
             return
@@ -278,6 +285,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         capture?.stopCapture()
         speech.stop()
         speech.resetCount()
+        typingRecovery = TypingRecovery()
+        checkAfterHebrew = false
         replies = ReplyHistory()
         shortcutSession = false
         activity.end()
@@ -326,6 +335,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         cursor = GlideCursor(width:720,height:2*Int((360*originalSize.height/originalSize.width).rounded()))
         let id = generation
         feedback = NavigationFeedback()
+        typingRecovery = TypingRecovery()
+        checkAfterHebrew = false
+        noticeInHebrew = false
         diagnostics.start(at:origin,tappedAt:tappedAt)
         usageAccount = account
         diagnostics.measureStart(meter)
@@ -446,6 +458,14 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         heartbeat = Task {
             while !Task.isCancelled {
                 signal.yield(())
+                let now = ProcessInfo.processInfo.systemUptime
+                typingRecovery.expire(at:now)
+                if streaming, leftApp, !checking, !speech.speaking, typingRecovery.takeNotice(now:now) {
+                    let notice = noticeInHebrew
+                        ? "לא הצלחתי לוודא שהטקסט הוקלד. בדקו את השדה ואמרו לי איך להמשיך."
+                        : "I couldn't verify the edit. Check the field and tell me how to continue."
+                    present(.say(notice),arrival:now,model:model)
+                }
                 do { try await Task.sleep(for:.milliseconds(150)) } catch { return }
             }
         }
@@ -584,7 +604,12 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         guard erase || letters != nil else { return nil }
         // Hebrew must never reach the US-only HID encoder. Fail closed
         // without a matching keyboard instead of entering Latin gibberish.
-        if let letters, KeyboardInput.layout(letters) == .hebrew { return .text(letters) }
+        if let letters {
+            if KeyboardInput.layout(letters) == .hebrew { return .text(letters) }
+            // Select All temporarily hides the software keyboard. For the first
+            // short word back, verify both the layout and the visible keys.
+            if checkAfterHebrew && letters.count <= 12 { return .text(letters) }
+        }
         guard erase, let frame = model.latestFrame, valid(frame), ScreenKeyboard.read(frame.image) != nil else { return nil }
         return .erase
     }
@@ -650,7 +675,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             if let reply = AgentReply(body) {
                 let allowed = streaming && !checking && arrival >= resumedAt &&
                     device != nil && device?.id == model.session?.id
-                if allowed { present(reply,arrival:arrival,model:model) }
+                if allowed {
+                    if case .say = reply { typingRecovery.answered() }
+                    present(reply,arrival:arrival,model:model)
+                }
                 var result: [String:Any] = ["command_id":id,"status":allowed ? "succeeded" : "failed",
                     "timestamp":Int((ProcessInfo.processInfo.systemUptime-origin)*1e6)]
                 if !allowed { result["code"] = "execution_failed" }
@@ -669,6 +697,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 diagnostics.record(actionKind,.ended,since:began)
                 stop("Voice assistant ended the call.", .hangup); return
             }
+            let editAttempt = TypingRecovery.isEdit(body)
+            var heldForRecovery = false
             var entry: GlideReport.EntryMethod?
             var typed = false
             var tapped = false
@@ -681,6 +711,11 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 let current = transition
                 guard streaming, leftApp == model.backgrounded,
                       GlideCursor.permitsCommand(body, outsideApp:leftApp) else { throw GlideError("Screen control paused.") }
+                if editAttempt && !typingRecovery.permits(body,now:began) {
+                    heldForRecovery = true
+                    issue = .oldView
+                    throw GlideError("Check the previous edit before typing again.")
+                }
                 guard feedback.accepts(arrival:arrival,kind:kind) else {
                     issue = .oldView
                     throw GlideError("Waiting for a command based on the new screen.")
@@ -771,6 +806,18 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     shareAfter = lastAction.addingTimeInterval(0.35)
                     frameTime = .distantPast
                     cursor = GlideCursor(width:cursor.width,height:cursor.height)
+                } else if let fieldEdit = FieldEdit.match(body) {
+                    issue = .inputUnavailable
+                    guard !checking, !touching, leftApp, model.backgrounded, let device,
+                          model.inputReady, model.session?.id == device.id,
+                          model.latestFrame.map(valid) == true, Date().timeIntervalSince(frameTime) < 1.5
+                    else { throw GlideError("Editing unavailable.") }
+                    typed = true
+                    entry = fieldEdit == .copy ? .copy : .selectAll
+                    issue = .deliveryFailed
+                    try await device.command(.keyTap(.character(fieldEdit.letter),modifiers:[.command]))
+                    inputs += 1
+                    lastAction = Date()
                 } else if let edit = screenEdit(body,model:model) {
                     issue = .inputUnavailable
                     guard !checking, leftApp, model.backgrounded, !touching,
@@ -778,7 +825,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     typed = true
                     issue = .deliveryFailed
                     entry = edit == .cycle ? .changeLayout : .onScreen
+                    if case let .text(word) = edit, KeyboardInput.layout(word) == .hebrew {
+                        checkAfterHebrew = true
+                    }
                     try await editKeyboard(edit,model:model,epoch:current)
+                    if case let .text(word) = edit, KeyboardInput.layout(word) == .latin {
+                        checkAfterHebrew = false
+                    }
                 } else if GlideCursor.requestsBackspace(body) {
                     issue = .inputUnavailable
                     guard !checking, leftApp, model.backgrounded, let device, model.inputReady,
@@ -805,10 +858,11 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     if case let .typeText(text) = action {
                         // A visible Hebrew keyboard needs one verified globe tap.
                         // Keep the actual English word on the direct path.
-                        if text.contains(where: { $0.isLetter }), let frame = model.latestFrame,
-                           valid(frame), ScreenKeyboard.read(frame.image)?.layout == .hebrew {
+                        if text.contains(where: { $0.isLetter }),
+                           checkAfterHebrew || model.latestFrame.map({ valid($0) && ScreenKeyboard.read($0.image)?.layout == .hebrew }) == true {
                             entry = .changeLayout
                             try await editKeyboard(.selectLatin,model:model,epoch:current)
+                            checkAfterHebrew = false
                         }
                         entry = .direct
                         try await KeyboardInput.typeDirect(text,continuing:runLength > 0,active:{
@@ -838,7 +892,6 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                 }
                 try Task.checkCancellation()
-                diagnostics.record(actionKind,inputs > before ? .accepted : .processed,since:began,entry:entry)
                 // Keep a short run in the same batch together. Each press
                 // still goes through the fresh frame and context checks above.
                 if typed, let run = KeyboardInput.run(body), runLength + 1 < (run == .erase ? 4 : 32),
@@ -857,11 +910,23 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     while feedback.pending != nil && streaming && ContinuousClock.now < timeout {
                         try await Task.sleep(for:.milliseconds(25))
                     }
-                    if feedback.pending != nil && streaming { diagnostics.navigationTimeout() }
+                    if feedback.pending != nil && streaming {
+                        diagnostics.navigationTimeout()
+                        if typed {
+                            issue = .frameTimeout
+                            throw GlideError("The field could not be verified after typing.")
+                        }
+                    }
                 }
+                if typed && entry != .changeLayout { typingRecovery.edited() }
+                diagnostics.record(actionKind,inputs > before ? .accepted : .processed,since:began,entry:entry)
             } catch {
                 try Task.checkCancellation()
                 cancelContact()
+                if editAttempt && !heldForRecovery && streaming && leftApp && !checking {
+                    noticeInHebrew = KeyboardInput.letters(body).map { KeyboardInput.layout($0) == .hebrew } ?? false
+                    typingRecovery.failed(body,partialInput:typed && inputs > before,now:ProcessInfo.processInfo.systemUptime)
+                }
                 if runLength > 0 || (typed && inputs > before) {
                     feedback.began(at:lastAction,typing:true)
                     runLength = 0

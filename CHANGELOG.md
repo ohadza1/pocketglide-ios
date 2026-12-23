@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 90
+# PocketGlide · Build 91
+
+Improved handling of Shift and Command, longer English text, English and Hebrew changes, selection and interrupted edits. Added supervised voice-driven device tests and 200 simulated typing cases. The existing audio and Start Voice Control setup are unchanged.
+
+## Build 90
 
 The saved shortcut is now **Start Voice Control**. Rename an existing **Start Skydive** shortcut in place. PocketGlide waits for a recent screen image before direct English typing and uses visible keys for Hebrew and layout changes. The local diagnostic report records the input method without recording the text.
 

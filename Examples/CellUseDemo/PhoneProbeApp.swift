@@ -10,6 +10,11 @@ struct PhoneProbeApp: App {
         SkydiveShortcuts.updateAppShortcutParameters()
         SessionActivity.clearPreviousSessions()
         ContinuedWork.shared.prepareConfiguration()
+        #if DEBUG && LIVE_TYPING_TEST
+        if CommandLine.arguments.contains("--live-typing") {
+            Task { await LiveTypingCheck.run() }
+        }
+        #endif
         #if DEBUG
         if CommandLine.arguments.contains("--check-island-replies") {
             Task { await IslandReplyCheck.run() }

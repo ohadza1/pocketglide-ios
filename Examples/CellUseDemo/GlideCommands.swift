@@ -34,6 +34,13 @@ enum SystemGesture: String, CaseIterable {
 // Only whole runs that can be entered on a single alphabetic keyboard.
 // Mixed scripts and non-printing controls are never partly translated.
 enum KeyboardInput {
+    // Keep app edits bounded. The transport still validates each small
+    // chunk independently. Newlines and control codes cannot submit a form.
+    static func printable(_ text:String) -> Bool {
+        (1...96).contains(text.utf8.count) && text.utf8.allSatisfy { (32...126).contains($0) }
+            && !text.lowercased().contains("[[skydive:")
+    }
+
     // The temporary US keyboard takes ~300 ms to attach. Start a bounded
     // burst on a recent capture so a slow screen cannot exhaust the 1.5 s
     // validity window halfway through a word. Never replay a partial burst.
@@ -42,7 +49,7 @@ enum KeyboardInput {
                            active:() -> Bool, frameAge:() -> TimeInterval?,
                            send:@MainActor (PhoneInputEvent) async throws -> Void,
                            sleep:@MainActor (Double) async throws -> Void = { try await Task.sleep(for:.seconds($0)) }) async throws {
-        guard PhoneAction.typeText(text).inputValidationError == nil else {
+        guard printable(text) else {
             throw PhoneInputDelivery.Failure.invalidAction
         }
         var remaining = text[...]
@@ -124,6 +131,80 @@ enum KeyboardInput {
               layout(raw) != nil else { return nil }
         return raw.first?.isASCII == true ? .latin : .hebrew
     }
+}
+
+// Use the focused app's own iOS editing actions. Never fetch clipboard
+// contents or expose general keyboard shortcuts to the agent.
+enum FieldEdit: String, CaseIterable {
+    case selectAll = "select_all", copy
+
+    var letter: Character {
+        switch self {
+        case .selectAll: "a"
+        case .copy: "c"
+        }
+    }
+
+    static func match(_ body:[String:Any]) -> Self? {
+        guard body["type"] as? String == "computer.text",
+              GlideCursor.unmodified(body), body["character"] == nil,
+              body["key"] == nil, body["keys"] == nil,
+              let text = body["text"] as? String else { return nil }
+        return allCases.first { text == "[[skydive:\($0.rawValue)]]" }
+    }
+}
+
+// Only editing commands are subject to this guard. The session stays available
+// for speech, navigation and Stop. No field contents are persisted.
+struct TypingRecovery {
+    private(set) var failures = 0
+    private var deadline: Double?
+    private var blockedUntil = 0.0
+    private var partial: Int?
+    private var partialUntil = 0.0
+    private var lastAttempt = 0.0
+
+    static func isEdit(_ body: [String:Any]) -> Bool {
+        if KeyboardInput.nextLayout(body) || GlideCursor.requestsBackspace(body) { return true }
+        switch body["type"] as? String {
+        case "computer.text":
+            return SystemGesture.match(body) == nil && !GlideCursor.requestsDoubleHome(body)
+        case "computer.press":
+            return ((body["character"] ?? body["key"]) as? String)?.count == 1
+        default: return false
+        }
+    }
+
+    mutating func permits(_ body:[String:Any], now:Double) -> Bool {
+        if now >= partialUntil { partial = nil }
+        if let partial, (body["text"] as? String)?.hashValue == partial { return false }
+        return now >= blockedUntil
+    }
+
+    mutating func failed(_ body:[String:Any], partialInput:Bool, now:Double) {
+        if now-lastAttempt > 15 { failures = 0 }
+        lastAttempt = now
+        if partialInput, let text = body["text"] as? String, (2...96).contains(text.count) {
+            partial = text.hashValue
+            partialUntil = now+12
+        }
+        failures += 1
+        if failures >= 3 {
+            blockedUntil = now+8
+            deadline = now
+        } else if deadline == nil { deadline = now+8 }
+    }
+
+    mutating func takeNotice(now:Double) -> Bool {
+        guard let deadline, now >= deadline else { return false }
+        self.deadline = nil
+        return true
+    }
+    mutating func expire(at now:Double) {
+        if now >= partialUntil { partial = nil }
+    }
+    mutating func answered() { deadline = nil }
+    mutating func edited() { failures = 0; deadline = nil }
 }
 
 struct GlideCursor {
@@ -309,8 +390,7 @@ struct GlideCursor {
             return .typeText(value)
         case "computer.text":
             guard let text = command["text"] as? String,
-                  !text.lowercased().contains("[[skydive:"),
-                  PhoneAction.typeText(text).inputValidationError == nil else { throw invalid }
+                  KeyboardInput.printable(text), Self.unmodified(command) else { throw invalid }
             return .typeText(text)
         case "computer.release":
             defer { dragStart = nil }

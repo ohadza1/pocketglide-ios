@@ -173,6 +173,7 @@ targets:
         SWIFT_OBJC_BRIDGING_HEADER: Examples/CellUseDemo/SkydiveAudio.h
         ASSETCATALOG_COMPILER_APPICON_NAME: PocketGlideApp
         INFOPLIST_FILE: Config/Info.plist
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) $(GLIDE_TEST_FLAGS)"
         PRODUCT_BUNDLE_IDENTIFIER: $(PROBE_BUNDLE_ID)
         DEVELOPMENT_TEAM: $(PROBE_TEAM)
         CODE_SIGN_STYLE: Automatic

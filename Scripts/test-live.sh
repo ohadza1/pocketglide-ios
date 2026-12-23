@@ -285,6 +285,105 @@ try await ScreenKeyboard.perform(.selectLatin,read:{
 tap:{_ in fatalError("Switched based on a transient frame")})
 precondition(sequence == 4)
 print("Hebrew text, script boundaries and controlled language switching passed")
+// Repeatable edits with simulated capture timing. The destination here is
+// an in-memory field. The device test separately checks UIKit's field value.
+for action in FieldEdit.allCases {
+    let token = "[[skydive:\(action.rawValue)]]"
+    let cmd:[String:Any] = ["type":"computer.text","text":token]
+    precondition(FieldEdit.match(cmd)==action)
+    precondition(!KeyboardInput.printable(token))
+    precondition(FieldEdit.match(["type":"computer.text","text":token+"x"]) == nil)
+    precondition(FieldEdit.match(["type":"computer.text","text":token,"modifiers":["control"]]) == nil)
+}
+precondition(FieldEdit.match(["type":"computer.text","text":"[[skydive:paste]]"]) == nil)
+for iteration in 0..<200 {
+    var field=""
+    var calls=0
+    var active=true
+    var frameAge=0.02
+    var recovery=TypingRecovery()
+    let size=1+(iteration*29)%96
+    let sample=String(String(repeating:"Open sky 123! ",count:10).prefix(size))
+    let body:[String:Any]=["type":"computer.text","text":sample]
+    @MainActor func emit(_ event:PhoneInputEvent) {
+        if case let .character(c)=event {field.append(c);calls+=1}
+    }
+    @MainActor func advance(_ delay:Double) {
+        frameAge = delay == 0.035 ? 0.03 : frameAge+delay
+    }
+    switch iteration % 8 {
+    case 0:
+        try await KeyboardInput.typeDirect(sample,active:{true},frameAge:{frameAge},send:{emit($0)},sleep:{advance($0)})
+        precondition(field==sample)
+    case 1:
+        let long=String(String(repeating:"the sun is up ",count:40).prefix(500))
+        for start in stride(from:0,to:long.count,by:64) {
+            frameAge=Double(10+iteration)
+            let part=String(long.dropFirst(start).prefix(64))
+            try await KeyboardInput.typeDirect(part,active:{true},frameAge:{frameAge},send:{emit($0)},sleep:{advance($0)})
+        }
+        precondition(field==long)
+    case 2:
+        let cut=1+(iteration/8)%8
+        do {
+            try await KeyboardInput.typeDirect("calculator",active:{active},frameAge:{0.12},send:{event in
+                emit(event)
+                if calls==cut {active=false}
+            },sleep:{ _ in })
+            fatalError("Interrupted edit reported success")
+        } catch PhoneInputDelivery.Failure.contextChanged {}
+        let original:[String:Any]=["type":"computer.text","text":"calculator"]
+        precondition(field==String("calculator".prefix(cut)))
+        recovery.failed(original,partialInput:true,now:2)
+        precondition(!recovery.permits(original,now:3))
+        let suffix=String("calculator".dropFirst(cut))
+        precondition(recovery.permits(["text":suffix],now:4))
+        try await KeyboardInput.typeDirect(suffix,active:{true},frameAge:{0.04},send:{emit($0)},sleep:{ _ in })
+        precondition(field=="calculator")
+    case 3:
+        for at in [0.0,1.0,2.0] {recovery.failed(body,partialInput:false,now:at)}
+        precondition(recovery.takeNotice(now:2) && !recovery.takeNotice(now:3))
+        precondition(!recovery.permits(body,now:4) && recovery.permits(body,now:11))
+    case 4:
+        recovery.failed(body,partialInput:false,now:2)
+        precondition(!recovery.takeNotice(now:9.9))
+        if iteration % 16 == 4 {recovery.answered()} else {recovery.edited()}
+        precondition(!recovery.takeNotice(now:11))
+        recovery.failed(body,partialInput:false,now:50)
+        precondition(recovery.takeNotice(now:58) && !recovery.takeNotice(now:59))
+    case 5:
+        let hebrewWord=iteration % 16 == 5 ? "שלום עולם":"בדיקה"
+        var visible=latin
+        var typed=[CGPoint]()
+        try await ScreenKeyboard.perform(.text(hebrewWord),read:{visible},tap:{point in
+            if point == globePoint {visible=he} else {typed.append(point)}
+        })
+        precondition(typed==hebrewWord.compactMap{he.key($0)})
+        try await ScreenKeyboard.perform(.selectLatin,read:{visible},tap:{point in
+            precondition(point==globePoint);visible=latin
+        })
+        precondition(visible.layout == .latin)
+    case 6:
+        for board in [latin,he] {
+            try await ScreenKeyboard.perform(.erase,read:{board},tap:{key in
+                precondition(key==board.delete);calls+=1
+            })
+        }
+        precondition(calls==2)
+    default:
+        let invalid=[sample+"\n","aשלום",String(repeating:"x",count:97),"[[skydive:unknown]]"]
+        for value in invalid {
+            do {
+                try await KeyboardInput.typeDirect(value,active:{true},frameAge:{0},send:{emit($0)},sleep:{_ in })
+                fatalError("Unvalidated input")
+            } catch PhoneInputDelivery.Failure.invalidAction {}
+        }
+        precondition(calls==0)
+    }
+}
+print("200 simulated typing, layout, delay, correction and failure cases passed")
+
+
 let fallback = ["type":"computer.text","text":"[[skydive:double_home]]"]
 precondition(GlideCursor.requestsDoubleHome(fallback))
 precondition(!GlideCursor.permitsCommand(fallback,outsideApp:false))

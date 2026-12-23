@@ -2,6 +2,11 @@
 
 PocketGlide is an independent source distribution maintained by [ohadza1](https://github.com/ohadza1). The baseline is [JuanQuenga/skydive-ios version 0.22.1](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa), built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee). Upstream copyrights and notices remain in force. The release tree omits private history and personal signing files.
 
+## Build 91
+
+- Separated modifier and letter reports in the temporary keyboard. Added select-all and copy commands, visible paste instructions and bounded recovery after interrupted edits.
+- Added an opt-in live test build and a separate test pad, plus simulated bilingual and failure cases.
+
 ## Build 90
 
 - Updated the shortcut name, installer and recovery links to Start Voice Control. Kept the existing action identifiers.

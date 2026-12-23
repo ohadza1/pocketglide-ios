@@ -20,7 +20,7 @@ struct GlideReport: Codable {
         case controlChanged, unreadable
         case inputUnavailable, invalidAction, unsupported, deliveryFailed, contextChanged
     }
-    enum EntryMethod: String, Codable { case direct, onScreen, changeLayout }
+    enum EntryMethod: String, Codable { case direct, onScreen, changeLayout, selectAll, copy }
     struct Action: Codable {
         let atMs: Int
         let durationMs: Int
