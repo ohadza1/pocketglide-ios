@@ -116,7 +116,7 @@ targets:
     sources:
       - path: Examples/CellUseDemo
       - path: Config/Shortcuts
-        excludes: ["README.md"]
+        includes: ["Start PocketGlide.shortcut"]
         buildPhase: resources
       - path: Examples/SharedBrand
       - path: Runtime/Sources/PhoneProbeRouting

@@ -340,15 +340,15 @@ private struct SkydiveSettings: View {
                         Label("Usage & last run",systemImage:"chart.bar")
                     }
                 }
-                if let file = Bundle.main.url(forResource:"PocketGlide Auto",withExtension:"shortcut") {
+                if let file = Bundle.main.url(forResource:"Start PocketGlide",withExtension:"shortcut") {
                     Section {
                         ShareLink(item:file) {
-                            Label("Save PocketGlide Auto",systemImage:"square.and.arrow.up")
+                            Label("Save “Start PocketGlide”",systemImage:"square.and.arrow.up")
                         }
                     } header: {
-                        Text("Action Button")
+                        Text("Siri and Action Button")
                     } footer: {
-                        Text("Save to Files, open the file and add the shortcut. Choose PocketGlide Auto in Settings → Action Button → Shortcut. If controls fail on cellular, it briefly turns data off and back on. This interrupts Personal Hotspot. If interrupted, turn data back on manually.")
+                        Text("Rename an existing Skydive Auto or PocketGlide Auto shortcut to “Start PocketGlide”. For a new shortcut, save to Files, open it and tap Add Shortcut. Say “Hey Siri, start PocketGlide” or choose Start PocketGlide in Settings → Action Button → Shortcut. If controls fail on cellular, it briefly turns data off and back on. This interrupts Personal Hotspot. If interrupted, turn data back on manually.")
                     }
                 }
                 Section {

@@ -9,10 +9,10 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 83.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 84.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
-> Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, the Action Button can start sharing in the background. Supervise each session. On cellular, the optional PocketGlide Auto shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
+> Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, Siri and the Action Button can start sharing in the background. Supervise each session. On cellular, the Start PocketGlide shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
 
 ## Replies
 
@@ -32,13 +32,13 @@ For an offline Debug check, launch with `--check-skydive-voice`. The app renders
 
 ## Start with Siri or the Action button
 
-**Upgrading an existing personal install.** Keep the same local signing team and bundle ID, then install over your current app. If you already assigned Skydive Auto to your Action Button, keep that shortcut. Its action identifiers are unchanged. New installs can use PocketGlide Auto below.
+Say **“Hey Siri, start PocketGlide”** or hold the Action Button. Both use one shortcut named **Start PocketGlide** on your iPhone. Complete sign-in, pairing and sharing consent first.
 
-After sign-in, phone pairing and sharing consent, say **“Siri, start PocketGlide”** or **“Siri, start a session in PocketGlide.”** To use the hardware button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select **Start PocketGlide** under PocketGlide. Press and hold the button. The **Open App** shortcut only opens the app.
+- **Upgrading** — Keep the same team and bundle ID and install over the existing app. In Shortcuts, rename **Skydive Auto** or **PocketGlide Auto** to **Start PocketGlide** in place. Keep the existing Action Button assignment.
+- **First install** — After configuring the signing team and bundle ID, run `python3 Scripts/make-skydive-shortcut.py` and then `xcodegen generate` before building. In PocketGlide settings, save **Start PocketGlide** to Files, open the file and tap **Add Shortcut**. In **Settings → Action Button → Shortcut → Choose a Shortcut**, select that saved shortcut.
+- **Manual recovery** — The built-in **Start PocketGlide Manually** action works without the saved shortcut. Say **“Hey Siri, start PocketGlide manually”** to leave cellular data unchanged.
 
-**PocketGlide Auto** is an optional shortcut for automatic recovery. Run `python3 Scripts/make-skydive-shortcut.py` on the signing Mac with your local build settings, then run `xcodegen generate` before building. The shortcut is specific to your bundle and team. If it isn't synced to your phone, use **PocketGlide → Settings → Save PocketGlide Auto → Save to Files**, open the saved file, then tap **Add Shortcut**. Select **PocketGlide Auto** for the Action Button. Keep the original **Start PocketGlide** for manual recovery.
-
-On Wi-Fi or cellular, if the local tunnel drops or route verification fails during startup, PocketGlide restarts its saved VPN once and checks the paired phone again. Only on cellular alone, if the phone’s local service still refuses the connection through the restored VPN, can PocketGlide Auto cycle cellular data. Wi-Fi stays on throughout.
+On Wi-Fi or cellular, if the local tunnel drops or route verification fails during startup, PocketGlide restarts its saved VPN once and checks the paired phone again. Only on cellular alone, if the phone’s local service still refuses the connection through the restored VPN, can the shortcut cycle cellular data. Wi-Fi stays on throughout.
 
 The workflow runs **Start PocketGlide Automatically**. Successful and duplicate starts return no text. The final **Nothing** action discards the conditional result on both paths. Only when its output equals `Retry` does it run **Set Cellular Data Off → Retry PocketGlide Controls → Set Cellular Data On → Finish PocketGlide Startup**. This interrupts Personal Hotspot. If Shortcuts stops midway, restore data manually. The retry action returns even on a local failure so Shortcuts can restore data before reporting an error. The handoff is in memory and expires between actions. Starting the app again cannot resume an abandoned call.
 

@@ -1,4 +1,4 @@
-"""Build the optional Action Button shortcut for this local signing identity."""
+"""Build the shared Siri and Action Button shortcut for this local signing identity."""
 import plistlib
 from pathlib import Path
 import subprocess
@@ -48,12 +48,13 @@ action(condition, GroupingIdentifier=group, WFControlFlowMode=2)
 # Discard the If result on both paths, including any pass-through values.
 action("is.workflow.actions.nothing")
 
-workflow = dict(WFWorkflowName="PocketGlide Auto", WFWorkflowActions=actions,
+name = "Start PocketGlide"
+workflow = dict(WFWorkflowName=name, WFWorkflowActions=actions,
                 WFWorkflowTypes=[], WFWorkflowImportQuestions=[],
                 WFWorkflowIcon=dict(WFWorkflowIconStartColor=4282601983,
                                     WFWorkflowIconGlyphNumber=61440))
 source = out / "skydive-auto-unsigned.shortcut"
-signed = root / "Config/Shortcuts/PocketGlide Auto.shortcut"
+signed = root / f"Config/Shortcuts/{name}.shortcut"
 source.write_bytes(plistlib.dumps(workflow, fmt=plistlib.FMT_BINARY))
 subprocess.run(["shortcuts", "sign", "--mode", "anyone", "--input", source, "--output", signed], check=True)
 print(signed)

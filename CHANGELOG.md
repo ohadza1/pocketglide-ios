@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 83
+# PocketGlide · Build 84
+
+Siri and the Action Button now share the “Start PocketGlide” shortcut and its cellular recovery steps. Rename your existing Auto shortcut in place. The built-in manual command is “Start PocketGlide manually”.
+
+## Build 83
 
 The personal and release builds now use the same PocketGlide name, artwork and source. Existing installations can upgrade in place with the same signing team and bundle ID. The Action Button keeps its existing app intent identifiers.
 

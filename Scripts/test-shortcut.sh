@@ -249,3 +249,47 @@ enum SkydiveAttributes {
 SWIFT
 swiftc -swift-version 6 -parse-as-library Examples/CellUseDemo/StartSkydiveIntent.swift "$tmp/Session.swift" "$tmp/startup.swift" "$tmp/test.swift" -o "$tmp/check"
 "$tmp/check"
+
+# Generate the actual workflow with a dummy identity. Never sign it or change network settings.
+mkdir -p "$tmp/Scripts" "$tmp/Config/Shortcuts"
+cp Scripts/make-skydive-shortcut.py "$tmp/Scripts/"
+printf 'PROBE_BUNDLE_ID = test.glide\nPROBE_TEAM = EXAMPLE\n' > "$tmp/Config/Local.xcconfig"
+python3 - "$tmp" <<'PY'
+import plistlib
+import runpy
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+root = Path(sys.argv[1])
+with patch("subprocess.run") as sign:
+    runpy.run_path(str(root / "Scripts/make-skydive-shortcut.py"))
+args = sign.call_args.args[0]
+workflow = plistlib.loads(Path(args[args.index("--input") + 1]).read_bytes())
+name = workflow["WFWorkflowName"]
+assert name == "Start PocketGlide"
+assert Path(args[args.index("--output") + 1]).name == name + ".shortcut"
+demo = Path("Examples/CellUseDemo")
+assert f'forResource:"{name}"' in (demo / "GlideHome.swift").read_text()
+intent = (demo / "StartSkydiveIntent.swift").read_text()
+strings = (demo / "en.lproj/AppShortcuts.strings").read_text()
+for source, token in [(intent, r"\(.applicationName)"), (strings, "${applicationName}")]:
+    assert f'"Start {token}"' not in source
+    assert f'"Start {token} manually"' in source
+
+actions = workflow["WFWorkflowActions"]
+condition = "is.workflow.actions.conditional"
+data = "is.workflow.actions.cellulardata.set"
+assert [a["WFWorkflowActionIdentifier"] for a in actions] == [
+    "test.glide.StartAutomaticSkydiveIntent", condition, data,
+    "test.glide.RetrySkydiveControlsIntent", data,
+    "test.glide.FinishAutomaticSkydiveIntent", condition, "is.workflow.actions.nothing"
+]
+start, check, off, _, on, _, end, _ = [a["WFWorkflowActionParameters"] for a in actions]
+assert check["WFInput"]["Variable"]["Value"]["OutputUUID"] == start["UUID"]
+assert check["WFCondition"] == 4 and check["WFConditionalActionString"] == "Retry"
+assert check["GroupingIdentifier"] == end["GroupingIdentifier"]
+assert check["WFControlFlowMode"] == 0 and end["WFControlFlowMode"] == 2
+assert off["OnValue"] is False and on["OnValue"] is True
+print("Shared Siri name, conditional cellular recovery and silent output passed")
+PY

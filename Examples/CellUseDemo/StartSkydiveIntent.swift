@@ -3,8 +3,8 @@ import Foundation
 
 
 struct StartSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Start PocketGlide"
-    static let description = IntentDescription("Start sharing your current screen and microphone with OpenAI without opening PocketGlide.")
+    static let title: LocalizedStringResource = "Start PocketGlide Manually"
+    static let description = IntentDescription("Share your screen and microphone with OpenAI in the background without automatic cellular recovery.")
     static let supportedModes: IntentModes = .background
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
@@ -16,8 +16,8 @@ struct StartSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivi
     }
 }
 
-// These three actions form one user-installed shortcut. Keep the original
-// standalone action for Siri and users who prefer manual cellular recovery.
+// The installed “Start PocketGlide” shortcut combines these three actions
+// with system actions for cellular recovery. Reserve its exact name for Siri.
 struct StartAutomaticSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Start PocketGlide Automatically"
     static let description = IntentDescription("Start screen and microphone sharing with OpenAI. Returns Retry only when the cellular shortcut needs to reconnect.")
@@ -64,12 +64,12 @@ struct SkydiveShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StartSkydiveIntent(),
             phrases: [
-                "Start \(.applicationName)",
+                "Start \(.applicationName) manually",
                 "Start a \(.applicationName) session",
                 "Start a session in \(.applicationName)",
                 "Start listening with \(.applicationName)"
             ],
-            shortTitle: "Start PocketGlide",
+            shortTitle: "Start PocketGlide Manually",
             systemImageName: "waveform"
         )
     }
