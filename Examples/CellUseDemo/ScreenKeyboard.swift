@@ -99,15 +99,43 @@ struct ScreenKeyboard {
 }
 
 // A keyboard operation is one observed edit. Never retry any character after
-// uncertain delivery, and never fall through to HID after touching the screen.
+// uncertain delivery. A layout-only switch must never tap a character.
 extension ScreenKeyboard {
-    enum Action: Equatable { case cycle, erase, text(String) }
+    enum Action: Equatable { case cycle, erase, selectLatin, text(String) }
     enum Failure: Error { case unavailable, unexpectedLayout, unsupported }
 
     @MainActor
-    static func perform(_ action:Action, read:() -> ScreenKeyboard?,
+    static func perform(_ action:Action, read:() -> ScreenKeyboard?, frameTime:(() -> Date?)? = nil,
                         tap:(CGPoint) async throws -> Void) async throws {
-        guard var board = read() else { throw Failure.unavailable }
+        // A frame can land during a key popover or keyboard animation. Wait
+        // briefly for recognition without ever repeating the preceding tap.
+        func observed(target:Layout? = nil, stable:Bool = false) async throws -> ScreenKeyboard {
+            var candidate: (Layout, Date)?
+            var mismatched = false
+            for _ in 0..<(stable ? 54 : 24) {
+                try Task.checkCancellation()
+                if let value = read(), let layout = value.layout {
+                    if let target, layout != target {
+                        candidate = nil
+                        mismatched = true
+                    } else if stable, let frameTime {
+                        // During keyboard attachment a single animation frame
+                        // can look like the other alphabet. Require two captures.
+                        if let stamp = frameTime() {
+                            if let (last, time) = candidate, last == layout, stamp > time { return value }
+                            candidate = (layout,stamp)
+                        }
+                    } else {
+                        return value
+                    }
+                } else {
+                    candidate = nil
+                }
+                try await Task.sleep(for:.milliseconds(65))
+            }
+            throw mismatched ? Failure.unexpectedLayout : Failure.unavailable
+        }
+        let board = try await observed(stable:true)
         switch action {
         case .cycle:
             try await tap(board.globe)
@@ -116,23 +144,26 @@ extension ScreenKeyboard {
             guard let key = board.delete else { throw Failure.unexpectedLayout }
             try await tap(key)
             return
-        case let .text(text):
-            guard let layout = KeyboardInput.layout(text) else { throw Failure.unsupported }
-            let target:Layout = layout == .hebrew ? .hebrew : .latin
+        case .selectLatin, .text:
+            let target:Layout
+            if case let .text(text) = action {
+                guard let layout = KeyboardInput.layout(text) else { throw Failure.unsupported }
+                target = layout == .hebrew ? .hebrew : .latin
+            } else {
+                target = .latin
+            }
             if board.layout != target {
                 try await tap(board.globe)
-                for _ in 0..<12 {
-                    try await Task.sleep(for:.milliseconds(75))
-                    if let next = read(), next.layout == target { board = next; break }
-                }
+                _ = try await observed(target:target,stable:true)
             }
-            guard board.layout == target else { throw Failure.unexpectedLayout }
+            guard case let .text(text) = action else { return }
             for char in text {
                 try Task.checkCancellation()
-                guard let current = read(), current.layout == target else { throw Failure.unexpectedLayout }
+                let current = try await observed(target:target)
                 if target == .latin && char != " " && current.shifted != char.isUppercase {
                     try await tap(current.shift)
-                    guard let after = read(), after.layout == target, after.shifted == char.isUppercase else {
+                    let after = try await observed()
+                    guard after.layout == target, after.shifted == char.isUppercase else {
                         throw Failure.unexpectedLayout
                     }
                 }

@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 89
+# PocketGlide · Build 90
+
+The saved shortcut is now **Start Voice Control**. Rename an existing **Start Skydive** shortcut in place. PocketGlide waits for a recent screen image before direct English typing and uses visible keys for Hebrew and layout changes. The local diagnostic report records the input method without recording the text.
+
+## Build 89
 
 “Hey Siri, start Skydive” can now reach PocketGlide directly, including when Siri hears “Sky Dive”. Keep the saved Start Skydive shortcut installed for automatic cellular recovery.
 

@@ -8,7 +8,7 @@ import UIKit
 // the app route separate from the action called inside the saved shortcut.
 struct StartSkydiveByVoiceIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Start session with recovery"
-    static let description = IntentDescription("Start screen and microphone sharing with OpenAI. Uses the installed Start Skydive shortcut for cellular recovery.")
+    static let description = IntentDescription("Start screen and microphone sharing with OpenAI. Uses the installed Start Voice Control shortcut for cellular recovery.")
     static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
@@ -17,13 +17,13 @@ struct StartSkydiveByVoiceIntent: AudioRecordingIntent, AudioPlaybackIntent, Liv
         try await SkydiveSession.shared.startFromSiri { flow in
             #if os(iOS)
             if systemContext.currentMode != .foreground {
-                try await continueInForeground("Use Start Skydive for cellular recovery.",alwaysConfirm:false)
+                try await continueInForeground("Use Start Voice Control for cellular recovery.",alwaysConfirm:false)
             }
             try Task.checkCancellation()
             guard SkydiveSession.shared.canOpenRecoveryWorkflow(flow),
-                  let url = URL(string:"shortcuts://run-shortcut?name=Start%20Skydive"),
+                  let url = URL(string:"shortcuts://run-shortcut?name=Start%20Voice%20Control"),
                   await UIApplication.shared.open(url) else {
-                throw GlideError("Open Shortcuts and run Start Skydive once to enable cellular recovery.")
+                throw GlideError("Open Shortcuts and run Start Voice Control once to enable cellular recovery.")
             }
             #else
             throw GlideError("Cellular recovery needs the iPhone shortcut.")
@@ -48,7 +48,7 @@ struct StartSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivi
     }
 }
 
-// The installed “Start Skydive” shortcut combines these three actions
+// The installed “Start Voice Control” shortcut combines these three actions
 // with system actions for cellular recovery.
 struct StartAutomaticSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivityIntent {
     static let title: LocalizedStringResource = "Start Skydive Automatically"

@@ -31,7 +31,7 @@ import Foundation
         d.frame(age:0.200)
         d.tick(unavailable:true)
         d.tick(unavailable:true)
-        d.record(.init(command:"computer.text"),.accepted,since:now)
+        d.record(.init(command:"computer.text"),.accepted,since:now,entry:.direct)
         d.record(.init(command:"computer.SECRET"),.unsupported,since:now)
         d.receivedText()
         d.receivedText()
@@ -42,6 +42,7 @@ import Foundation
         d.sharing(false)
         d.finish(.channelClosed)
         let r = GlideDiagnostics(directory:dir).load()!
+        precondition(r.actions.first?.entry == .direct)
         precondition(r.performance?.islandMatches == 1 && r.performance?.islandRepairs == 2 && r.performance?.islandMisses == 1)
         precondition(r.performance?.textReplies == 2 && r.performance?.islandUpdates == 1 && r.performance?.expansionRequests == 1)
         precondition(r.phoneSetupMs == 1250 && (r.firstSoundMs ?? 0) >= 1250)

@@ -34,6 +34,40 @@ enum SystemGesture: String, CaseIterable {
 // Only whole runs that can be entered on a single alphabetic keyboard.
 // Mixed scripts and non-printing controls are never partly translated.
 enum KeyboardInput {
+    // The temporary US keyboard takes ~300 ms to attach. Start a bounded
+    // burst on a recent capture so a slow screen cannot exhaust the 1.5 s
+    // validity window halfway through a word. Never replay a partial burst.
+    @MainActor
+    static func typeDirect(_ text:String, continuing:Bool = false,
+                           active:() -> Bool, frameAge:() -> TimeInterval?,
+                           send:@MainActor (PhoneInputEvent) async throws -> Void,
+                           sleep:@MainActor (Double) async throws -> Void = { try await Task.sleep(for:.seconds($0)) }) async throws {
+        guard PhoneAction.typeText(text).inputValidationError == nil else {
+            throw PhoneInputDelivery.Failure.invalidAction
+        }
+        var remaining = text[...]
+        var attached = continuing
+        while !remaining.isEmpty {
+            let chunk = String(remaining.prefix(10))
+            let deadline = ContinuousClock.now.advanced(by:.seconds(3))
+            while true {
+                try Task.checkCancellation()
+                guard active(), ContinuousClock.now < deadline else { throw PhoneInputDelivery.Failure.contextChanged }
+                if let age = frameAge(), (0...0.32).contains(age) { break }
+                try await sleep(0.035)
+                attached = false
+            }
+            try await PhoneInputDelivery.deliver(.typeText(chunk),contextIsValid:{
+                guard active(), let age = frameAge() else { return false }
+                return (0...1.5).contains(age)
+            },send:send,sleep:{ delay in
+                try await sleep(attached ? delay : 0.39)
+                attached = true
+            })
+            remaining = remaining.dropFirst(chunk.count)
+        }
+    }
+
     enum Alphabet { case latin, hebrew }
     static func layout(_ text:String) -> Alphabet? {
         guard (1...32).contains(text.unicodeScalars.count), text.contains(where:{ $0 != " " }) else { return nil }

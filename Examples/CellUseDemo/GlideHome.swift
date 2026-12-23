@@ -363,7 +363,7 @@ private struct SkydiveSettings: View {
                         Label("Usage & last run",systemImage:"chart.bar")
                     }
                 }
-                if let file = Bundle.main.url(forResource:"Start Skydive",withExtension:"shortcut") {
+                if let file = Bundle.main.url(forResource:"Start Voice Control",withExtension:"shortcut") {
                     ShortcutExport(file:file)
                 }
                 Section {

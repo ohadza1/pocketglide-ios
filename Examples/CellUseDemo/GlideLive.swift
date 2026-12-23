@@ -585,21 +585,26 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         // Hebrew must never reach the US-only HID encoder. Fail closed
         // without a matching keyboard instead of entering Latin gibberish.
         if let letters, KeyboardInput.layout(letters) == .hebrew { return .text(letters) }
-        guard let frame = model.latestFrame, valid(frame), ScreenKeyboard.read(frame.image) != nil else { return nil }
-        if let letters { return .text(letters) }
+        guard erase, let frame = model.latestFrame, valid(frame), ScreenKeyboard.read(frame.image) != nil else { return nil }
         return .erase
     }
 
     private func editKeyboard(_ action:ScreenKeyboard.Action, model:ProbeModel, epoch:UUID) async throws {
         guard let device else { throw ScreenKeyboard.Failure.unavailable }
-        func allowed() -> Bool {
+        func allowed(requireFrame:Bool = true) -> Bool {
             transition == epoch && streaming && leftApp && model.backgrounded && !checking && !touching &&
-                model.inputReady && model.session?.id == device.id && model.latestFrame.map(valid) == true
+                model.inputReady && model.session?.id == device.id && (!requireFrame || model.latestFrame.map(valid) == true)
         }
+        var inspected = Date.distantPast
+        var detected: ScreenKeyboard?
         try await ScreenKeyboard.perform(action,read:{
-            guard allowed(), let image = model.latestFrame?.image else { return nil }
-            return ScreenKeyboard.read(image)
-        },tap:{ point in
+            guard allowed(), let frame = model.latestFrame else { return nil }
+            if frame.metadata.receivedAt != inspected {
+                inspected = frame.metadata.receivedAt
+                detected = ScreenKeyboard.read(frame.image)
+            }
+            return detected
+        },frameTime:{ model.latestFrame?.metadata.receivedAt },tap:{ point in
             try Task.checkCancellation()
             guard allowed(), let image = model.latestFrame?.image else { throw ScreenKeyboard.Failure.unavailable }
             try await device.command(CellUseRuntime.nativeCommand(.tap(x:point.x,y:point.y),
@@ -607,10 +612,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             self.inputs += 1
             self.lastAction = Date()
             let earliest = self.lastAction.addingTimeInterval(0.18)
-            for _ in 0..<40 {
+            for _ in 0..<85 {
                 try await Task.sleep(for:.milliseconds(35))
-                guard allowed() else { throw ScreenKeyboard.Failure.unavailable }
-                if let next = model.latestFrame, next.metadata.receivedAt > earliest { return }
+                guard allowed(requireFrame:false) else { throw ScreenKeyboard.Failure.unavailable }
+                if let next = model.latestFrame, next.metadata.receivedAt > earliest, valid(next) { return }
             }
             throw ScreenKeyboard.Failure.unavailable
         })
@@ -664,6 +669,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 diagnostics.record(actionKind,.ended,since:began)
                 stop("Voice assistant ended the call.", .hangup); return
             }
+            var entry: GlideReport.EntryMethod?
             var typed = false
             var tapped = false
             var navigated = false
@@ -680,7 +686,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     throw GlideError("Waiting for a command based on the new screen.")
                 }
                 // Wait for a fresh capture without replaying stale input.
-                let until = ContinuousClock.now.advanced(by:.milliseconds(1200))
+                let textCommand = kind == "computer.text" || kind == "computer.press"
+                let until = ContinuousClock.now.advanced(by:.milliseconds(textCommand ? 3200 : 1200))
                 while frameTime <= max(lastAction,shareAfter), transition == current, ContinuousClock.now < until {
                     try await Task.sleep(for:.milliseconds(15))
                 }
@@ -770,6 +777,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                           Date().timeIntervalSince(frameTime) < 1.5 else { throw GlideError("Keyboard unavailable.") }
                     typed = true
                     issue = .deliveryFailed
+                    entry = edit == .cycle ? .changeLayout : .onScreen
                     try await editKeyboard(edit,model:model,epoch:current)
                 } else if GlideCursor.requestsBackspace(body) {
                     issue = .inputUnavailable
@@ -794,26 +802,43 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                         navigated = true
                         verticalScroll = !systemGesture && kind != "computer.hotkey" && abs(endY-y) > abs(endX-x)
                     }
-                    // The keyboard needs 300 ms to attach, then 50 ms per key.
-                    // Avoid queuing an entire string during registration.
-                    var firstKey = runLength == 0
-                    try await PhoneInputDelivery.deliver(action,settleVertical:verticalScroll,
-                                                         holdForAppSwitcher:switcher,contextIsValid:{
-                        self.transition == current && self.streaming && self.leftApp && model.backgrounded && model.inputReady &&
-                        model.session?.id == device.id && Date().timeIntervalSince(self.frameTime) < 1.5 &&
-                        model.latestFrame.map(self.valid) == true
-                    },send:{ event in
-                        try await device.command(CellUseRuntime.nativeCommand(event,width:Int(size.width),height:Int(size.height)))
-                    },sleep:{ delay in
-                        let wait = typed && firstKey ? 0.39 : delay
-                        firstKey = false
-                        try await Task.sleep(for:.seconds(wait))
-                    })
-                    try Task.checkCancellation()
-                    inputs += 1; lastAction = Date()
+                    if case let .typeText(text) = action {
+                        // A visible Hebrew keyboard needs one verified globe tap.
+                        // Keep the actual English word on the direct path.
+                        if text.contains(where: { $0.isLetter }), let frame = model.latestFrame,
+                           valid(frame), ScreenKeyboard.read(frame.image)?.layout == .hebrew {
+                            entry = .changeLayout
+                            try await editKeyboard(.selectLatin,model:model,epoch:current)
+                        }
+                        entry = .direct
+                        try await KeyboardInput.typeDirect(text,continuing:runLength > 0,active:{
+                            self.transition == current && self.streaming && self.leftApp && model.backgrounded &&
+                            !self.checking && !self.touching && model.inputReady && model.session?.id == device.id
+                        },frameAge:{
+                            guard let frame = model.latestFrame, self.valid(frame) else { return nil }
+                            return -frame.metadata.receivedAt.timeIntervalSinceNow
+                        },send:{ event in
+                            try await device.command(CellUseRuntime.nativeCommand(event,width:Int(size.width),height:Int(size.height)))
+                            if case .character = event {
+                                self.inputs += 1
+                                self.lastAction = Date()
+                            }
+                        })
+                    } else {
+                        try await PhoneInputDelivery.deliver(action,settleVertical:verticalScroll,
+                                                             holdForAppSwitcher:switcher,contextIsValid:{
+                            self.transition == current && self.streaming && self.leftApp && model.backgrounded && model.inputReady &&
+                            model.session?.id == device.id && Date().timeIntervalSince(self.frameTime) < 1.5 &&
+                            model.latestFrame.map(self.valid) == true
+                        },send:{ event in
+                            try await device.command(CellUseRuntime.nativeCommand(event,width:Int(size.width),height:Int(size.height)))
+                        })
+                        try Task.checkCancellation()
+                        inputs += 1; lastAction = Date()
+                    }
                 }
                 try Task.checkCancellation()
-                diagnostics.record(actionKind,inputs > before ? .accepted : .processed,since:began)
+                diagnostics.record(actionKind,inputs > before ? .accepted : .processed,since:began,entry:entry)
                 // Keep a short run in the same batch together. Each press
                 // still goes through the fresh frame and context checks above.
                 if typed, let run = KeyboardInput.run(body), runLength + 1 < (run == .erase ? 4 : 32),
@@ -847,7 +872,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     case .invalidAction: issue = .invalidAction
                     }
                 }
-                diagnostics.record(actionKind,issue,since:began)
+                diagnostics.record(actionKind,issue,since:began,entry:entry)
                 failedInputs += 1
                 receipt["status"] = "failed"; receipt["code"] = "execution_failed"
             }

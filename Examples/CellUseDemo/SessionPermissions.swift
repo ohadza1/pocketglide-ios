@@ -59,7 +59,7 @@ struct ShortcutExport: View {
                 opening = true
                 Task { await openInstaller() }
             } label: {
-                Label("Add “Start Skydive”",systemImage:"plus.circle")
+                Label("Add “Start Voice Control”",systemImage:"plus.circle")
             }.disabled(opening)
             if handoffFailed {
                 Text("Couldn’t open Shortcuts. Save the file, then open it in Files.")
@@ -72,10 +72,10 @@ struct ShortcutExport: View {
         } header: {
             Text("1. Add to Shortcuts")
         } footer: {
-            Text("Tap Add Shortcut in Shortcuts. If you already have Start Skydive for this installation, skip this step.")
+            Text("Tap Add Shortcut in Shortcuts. If you already have Start Voice Control for this installation, skip this step.")
         }
         Section {
-            if let url = URL(string:"shortcuts://open-shortcut?name=Start%20Skydive") {
+            if let url = URL(string:"shortcuts://open-shortcut?name=Start%20Voice%20Control") {
                 Link(destination:url) {
                     Label("Open shortcut editor",systemImage:"arrow.up.forward.app")
                 }
@@ -86,13 +86,13 @@ struct ShortcutExport: View {
             Text("Tap Play in Shortcuts and review any requests. Choose Always Allow if offered and you want to remember that choice. This starts a real session sharing your screen and microphone with OpenAI. Stop it in PocketGlide before testing Siri.")
         }
         Section {
-            Text("“Hey Siri, start Skydive”").font(.headline)
-            Text("Keep the shortcut named “Start Skydive” for automatic cellular recovery. If Siri misses the name, try “Start Skydive in PocketGlide”.")
+            Text("“Hey Siri, start Voice Control”").font(.headline)
+            Text("Keep the shortcut named “Start Voice Control” for automatic cellular recovery. If Siri misses the name, try “Start Skydive in PocketGlide”.")
                 .font(.subheadline)
         } header: {
             Text("3. Try Siri or the Action Button")
         } footer: {
-            Text("Choose Start Skydive in Settings → Action Button → Shortcut. Automatic cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
+            Text("Choose Start Voice Control in Settings → Action Button → Shortcut. Automatic cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
         }
     }
 }
@@ -123,7 +123,7 @@ struct SessionPermissionSheet: View {
                 } footer: {
                     Text("Setup doesn’t start a session. Live Activities show when PocketGlide is running.")
                 }
-                if step == .ready, let file = Bundle.main.url(forResource:"Start Skydive",withExtension:"shortcut") {
+                if step == .ready, let file = Bundle.main.url(forResource:"Start Voice Control",withExtension:"shortcut") {
                     ShortcutExport(file:file)
                 }
                 Section {

@@ -4,6 +4,7 @@ import UIKit
 import DeviceHubClient
 import DeviceHubCore
 import CellUseRuntime
+import CellUse
 
 // Runs only under an explicit developer launch flag, in an isolated local
 // field. Never send keys if focus is lost. Persist stage counts only.
@@ -23,11 +24,12 @@ struct KeyboardCheck: UIViewControllerRepresentable {
     private var restored = false
     private var layoutTrace = [String]()
     private var samples = [String]()
+    private var globeChecks = [String]()
     private func code() -> String { language == "en" || language == "he" ? language : "other" }
 
     private func record(_ status:String) {
         label.text = "Local keyboard check • " + status
-        let result:[String:Any] = ["layouts":layoutTrace,"outputs":samples,
+        let result:[String:Any] = ["layouts":layoutTrace,"outputs":samples,"globe":globeChecks,"current":code(),
             "status":status,"cycles":switches,"english":english,
                                  "hebrew":hebrew,"restored":restored]
         try? JSONSerialization.data(withJSONObject:result).write(
@@ -60,6 +62,8 @@ struct KeyboardCheck: UIViewControllerRepresentable {
         guard work == nil else { return }
         work = Task {
             do { try await test() }
+            catch let error as ScreenKeyboard.Failure { record("interrupted-"+String(describing:error)) }
+            catch let error as PhoneInputDelivery.Failure { record("interrupted-"+String(describing:error)) }
             catch { record("interrupted") }
             field.resignFirstResponder()
             if !model.closing { await model.stop() }
@@ -95,30 +99,65 @@ struct KeyboardCheck: UIViewControllerRepresentable {
         func touch(_ point:CGPoint) async throws {
             try focused()
             guard let frame = model.latestFrame, model.readyForSkydive(fromShortcut:true) else { throw CancellationError() }
+            let globe = point.y > 0.92 && point.x < 0.2
+            if globe { globeChecks.append(code()) }
+            defer { if globe { globeChecks.append(code()) } }
             let stamp = Date()
             try await session.command(CellUseRuntime.nativeCommand(.tap(x:point.x,y:point.y),
                 width:frame.image.width,height:frame.image.height))
-            for _ in 0..<40 {
+            for _ in 0..<85 {
                 try await Task.sleep(for:.milliseconds(35))
+                try focused()
                 if let f = model.latestFrame, f.metadata.receivedAt > stamp.addingTimeInterval(0.18) { return }
             }
             throw CancellationError()
         }
         func keyboard() -> ScreenKeyboard? {
-            guard let frame = model.latestFrame else { return nil }
+            guard let frame = model.latestFrame, model.readyForSkydive(fromShortcut:true) else { return nil }
             return ScreenKeyboard.read(frame.image)
         }
         guard original == "en" || original == "he" else { record("noLayout"); return }
-        let words = original == "en" ? ["Test","שלום עולם","test"] : ["שלום עולם","Test","שלום"]
+        let words = original == "en"
+            ? ["calculator","שלום","test","this is a longer example"]
+            : ["שלום","test","this is a longer example","שלום עולם"]
         for sample in words {
             field.text = ""
             try focused()
             layoutTrace.append(code())
             record("typing")
-            try await ScreenKeyboard.perform(.text(sample),read:keyboard,tap:touch)
-            try await Task.sleep(for:.milliseconds(400))
+            let expected = sample.hasPrefix("שלום") ? "he" : "en"
+            if expected == "en" {
+                if language == "he" {
+                    try await ScreenKeyboard.perform(.selectLatin,read:keyboard,frameTime:{ self.model.latestFrame?.metadata.receivedAt },tap:touch)
+                    guard language == "en" else { record("interrupted-layout"); return }
+                }
+                try await KeyboardInput.typeDirect(sample,active:{
+                    (try? self.focused()) != nil && self.model.session?.id == session.id
+                },frameAge:{
+                    guard let f = self.model.latestFrame, self.model.readyForSkydive(fromShortcut:true) else { return nil }
+                    return -f.metadata.receivedAt.timeIntervalSinceNow
+                },send:{ event in
+                    guard let image = self.model.latestFrame?.image else { throw CancellationError() }
+                    try await session.command(CellUseRuntime.nativeCommand(event,width:image.width,height:image.height))
+                })
+            } else {
+                try await ScreenKeyboard.perform(.text(sample),read:keyboard,frameTime:{ self.model.latestFrame?.metadata.receivedAt },tap:touch)
+            }
+            // As in the live session, wait for two post-input frames and
+            // the keyboard detach interval before the next layout decision.
+            var feedback = NavigationFeedback()
+            feedback.began(at:Date(),typing:true)
+            for _ in 0..<120 {
+                try await Task.sleep(for:.milliseconds(40))
+                try focused()
+                if let f = model.latestFrame, feedback.ready(previous:model.previousFrameTime,frame:f.metadata.receivedAt) { break }
+            }
+            guard let f = model.latestFrame, feedback.ready(previous:model.previousFrameTime,frame:f.metadata.receivedAt) else {
+                record("interrupted-frame")
+                return
+            }
             try focused()
-            let ok = field.text == sample
+            let ok = field.text == sample && language == expected
             samples.append(ok ? "matched" : "mismatch")
             if sample.hasPrefix("שלום") { hebrew = ok } else { english = ok }
             if layoutTrace.last != code() { switches += 1 }

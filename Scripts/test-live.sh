@@ -164,6 +164,40 @@ try check(#"{"type":"computer.press","key":"space"}"#,.typeText(" "))
 try check(#"{"type":"computer.press","key":"a"}"#,.typeText("a"))
 precondition(GlideCursor.requestsBackspace(["type":"computer.press","key":"backspace"]))
 precondition(!GlideCursor.requestsBackspace(["type":"computer.press","key":"backspace","modifiers":["cmd"]]))
+var burstEvents = [PhoneInputEvent]()
+var burstAge = 1.24
+var burstWaits = [Double]()
+try await KeyboardInput.typeDirect("calculator", active:{ true }, frameAge:{ burstAge },
+    send:{burstEvents.append($0)}, sleep:{ delay in
+        burstWaits.append(delay)
+        if delay == 0.035 { precondition(burstEvents.isEmpty); burstAge=0.1 }
+        else { burstAge+=delay }
+    })
+precondition(burstEvents == "calculator".map(PhoneInputEvent.character))
+precondition(burstWaits.prefix(2) == [0.035,0.39])
+burstEvents = []
+var burstActive=true
+do {
+    try await KeyboardInput.typeDirect("calculator", active:{burstActive},frameAge:{0.18},
+        send:{burstEvents.append($0);if burstEvents.count == 3 {burstActive=false}},sleep:{ _ in })
+    fatalError("Typed after losing the session")
+} catch PhoneInputDelivery.Failure.contextChanged {}
+precondition(burstEvents == [.character("c"),.character("a"),.character("l"),.releaseAll])
+burstEvents=[]
+do {
+    try await KeyboardInput.typeDirect("helloשלום",active:{true},frameAge:{0},
+        send:{burstEvents.append($0)},sleep:{_ in})
+    fatalError("Mixed script reached direct typing")
+} catch PhoneInputDelivery.Failure.invalidAction {}
+precondition(burstEvents.isEmpty)
+burstAge=0.1
+let longPhrase="this is a longer example"
+try await KeyboardInput.typeDirect(longPhrase,active:{true},frameAge:{burstAge},
+    send:{burstEvents.append($0)},sleep:{delay in
+        if delay == 0.035 {burstAge=0.05} else {burstAge+=delay}
+    })
+precondition(burstEvents == longPhrase.map(PhoneInputEvent.character))
+print("Direct typing, stale first frame, long input, interruption and no replay passed")
 let hebrew = ["type":"computer.text","text":"שלום עולם"]
 precondition(KeyboardInput.letters(hebrew) == "שלום עולם")
 precondition(KeyboardInput.layout("אבגדהוזחטיכלמנסעפצקרשתךםןףץ") == .hebrew)
@@ -210,8 +244,20 @@ do {
         board = nil
     })
     fatalError("Must stop on loss of layout")
-} catch ScreenKeyboard.Failure.unexpectedLayout {}
+} catch ScreenKeyboard.Failure.unavailable {}
 precondition(touches.count == 1)
+board=he
+var misses=0
+touches=[]
+try await ScreenKeyboard.perform(.text("test"),read:{
+    if misses>0 {misses-=1;return nil}
+    return board
+},tap:{point in
+    touches.append(point)
+    if point == globePoint {board=latin}
+    misses=1
+})
+precondition(touches == [globePoint] + "test".compactMap { latin.key($0) })
 do {
     try await ScreenKeyboard.perform(.cycle,read:{ nil },tap:{ _ in fatalError("No keyboard") })
     fatalError("Missing keyboard accepted")
@@ -220,6 +266,24 @@ do {
     try await ScreenKeyboard.perform(.text("hello שלום"),read:{ latin },tap:{ _ in fatalError("Mixed layout") })
     fatalError("Mixed layout accepted")
 } catch ScreenKeyboard.Failure.unsupported {}
+board=he
+touches=[]
+try await ScreenKeyboard.perform(.selectLatin,read:{board},tap:{point in
+    touches.append(point)
+    board=latin
+})
+precondition(touches == [globePoint])
+try await ScreenKeyboard.perform(.selectLatin,read:{board},tap:{_ in fatalError("Redundant layout tap")})
+// One false frame during keyboard restoration must not trigger a globe tap.
+// Reading the same image twice does not confirm a layout.
+var sequence = 0
+let simulated = [he,he,latin,latin]
+try await ScreenKeyboard.perform(.selectLatin,read:{
+    defer {sequence += 1}
+    return simulated[min(3,sequence)]
+},frameTime:{Date(timeIntervalSinceReferenceDate:Double(max(1,sequence-1)))},
+tap:{_ in fatalError("Switched based on a transient frame")})
+precondition(sequence == 4)
 print("Hebrew text, script boundaries and controlled language switching passed")
 let fallback = ["type":"computer.text","text":"[[skydive:double_home]]"]
 precondition(GlideCursor.requestsDoubleHome(fallback))

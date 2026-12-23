@@ -20,11 +20,13 @@ struct GlideReport: Codable {
         case controlChanged, unreadable
         case inputUnavailable, invalidAction, unsupported, deliveryFailed, contextChanged
     }
+    enum EntryMethod: String, Codable { case direct, onScreen, changeLayout }
     struct Action: Codable {
         let atMs: Int
         let durationMs: Int
         let kind: Kind
         let result: Result
+        let entry: EntryMethod?
     }
     var usageChange: [AccountUsage.Change]?
     struct Performance: Codable {
@@ -224,7 +226,7 @@ struct GlideReport: Codable {
         report.frameAgeTotalMs += ms
         report.maxFrameAgeMs = max(ms,report.maxFrameAgeMs)
     }
-    func record(_ kind: GlideReport.Kind, _ result: GlideReport.Result, since start: Double) {
+    func record(_ kind: GlideReport.Kind, _ result: GlideReport.Result, since start: Double, entry: GlideReport.EntryMethod? = nil) {
         let at = Int((start-origin)*1000)
         let end = elapsed
         report.performance?.commandMs += end-at
@@ -240,7 +242,7 @@ struct GlideReport: Codable {
         default: report.declined += 1
         }
         if report.actions.count >= 512 { report.actions.removeFirst(); report.omitted += 1 }
-        report.actions.append(.init(atMs:at,durationMs:elapsed-at,kind:kind,result:result))
+        report.actions.append(.init(atMs:at,durationMs:elapsed-at,kind:kind,result:result,entry:entry))
     }
     func finish(_ reason: GlideReport.End) {
         report.end = reason

@@ -355,14 +355,14 @@ with patch("subprocess.run") as sign:
 args = sign.call_args.args[0]
 workflow = plistlib.loads(Path(args[args.index("--input") + 1]).read_bytes())
 name = workflow["WFWorkflowName"]
-assert name == "Start Skydive"
+assert name == "Start Voice Control"
 assert Path(args[args.index("--output") + 1]).name == name + ".shortcut"
 demo = Path("Examples/CellUseDemo")
 assert f'forResource:"{name}"' in (demo / "GlideHome.swift").read_text()
 export = (demo / "SessionPermissions.swift").read_text()
 assert f'forResource:"{name}"' in export and f'Add “{name}”' in export
 assert f'Hey Siri, {name[0].lower()}{name[1:]}' in export
-assert "shortcuts://open-shortcut?name=Start%20Skydive" in export
+assert "shortcuts://open-shortcut?name=Start%20Voice%20Control" in export
 assert "run-shortcut" not in export
 assert "scene.open(copy" in export and "ShareLink(item:file)" in export
 assert name + ".shortcut" in Path("project.yml").read_text()
@@ -377,7 +377,7 @@ for source, token in [(intent, r"\(.applicationName)"), (strings, "${application
 
 aliases = plistlib.loads(Path("Config/Info.plist").read_bytes())["INAlternativeAppNames"]
 assert {"Skydive","Sky Dive"} <= {alias["INAlternativeAppName"] for alias in aliases}
-assert "StartSkydiveByVoiceIntent()" in intent and "shortcuts://run-shortcut?name=Start%20Skydive" in intent
+assert "StartSkydiveByVoiceIntent()" in intent and "shortcuts://run-shortcut?name=Start%20Voice%20Control" in intent
 actions = workflow["WFWorkflowActions"]
 for idx in [0, 3, 5]:
     desc = actions[idx]["WFWorkflowActionParameters"]["AppIntentDescriptor"]

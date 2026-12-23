@@ -19,7 +19,7 @@ import UIKit
         step = boundary
         while step == boundary {
             guard ContinuousClock.now < deadline else {
-                if awaitingWorkflow { throw GlideError("Open Shortcuts and run Start Skydive once, then try again.") }
+                if awaitingWorkflow { throw GlideError("Open Shortcuts and run Start Voice Control once, then try again.") }
                 throw GlideError(PhoneStartup.restoreMessage)
             }
             try await Task.sleep(for:.milliseconds(30))
