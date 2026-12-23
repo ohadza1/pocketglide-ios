@@ -1,0 +1,15 @@
+cell-use
+Copyright 2026 Raynan Wuyep and cell-use contributors.
+
+Original project code is licensed under the Apache License, Version 2.0.
+Third-party components retain their own licenses and copyright notices.
+See THIRD_PARTY_NOTICES.md and Licenses/.
+
+PocketGlide
+Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
+Modifications copyright 2026 ohadza1 and PocketGlide contributors.
+Derived from Skydive for iOS by JuanQuenga and contributors, version 0.22.1
+https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa
+Based on cell-use by Raynan Wuyep and contributors
+https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee
+See MODIFICATIONS.md for changes to the upstream source and artwork.

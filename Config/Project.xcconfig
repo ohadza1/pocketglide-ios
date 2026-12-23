@@ -1,0 +1,4 @@
+// Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
+PROBE_BUNDLE_ID = com.example.pocketglide
+PROBE_TEAM =
+#include? "Local.xcconfig"

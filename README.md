@@ -1,0 +1,165 @@
+> Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
+
+<div align="center">
+  <img src="Examples/SharedBrand/Brand.xcassets/PocketGlideIcon.imageset/PocketGlideSmall.png" width="104" alt="">
+  <h1>PocketGlide</h1>
+  <p>Control your iPhone by voice across apps.</p>
+  <p><a href="#build-for-iphone">Build</a> · <a href="#first-session">First session</a> · <a href="#privacy-and-control">Privacy</a> · <a href="#credits">Credits</a></p>
+</div>
+
+PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
+
+**Experimental · iOS 27 · Build 81.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+
+> [!IMPORTANT]
+> Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, the Action Button can start sharing in the background. Supervise each session. On cellular, the optional PocketGlide Auto shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
+
+## Replies
+
+- Open **Settings → Voice & replies → Preview voice** to try the installed English voice without a live session. PocketGlide prefers Ava Premium and uses an installed Hebrew voice for replies containing Hebrew. Choose **Voice only** or **Text only** on the main screen or in Settings. Text only requests silent Dynamic Island expansion for background replies.
+- A live session still shares your screen and microphone with OpenAI. Speech synthesis happens on the phone. Only the agent’s text annotations are spoken. Keyboard commands and tap receipts are never used as replies.
+- You can speak while PocketGlide answers. Tap **Skip** to stop playback. If speaker echo causes false commands, lower the volume or turn off **Settings → Voice & replies → Listen during replies**. Turning it off restores the original microphone pause during speech and for a quarter second afterward. If the app recovers the microphone using its record-only mode, replies remain visual until the next session.
+- The compact Dynamic Island shows a reply number and a short preview when space permits. Press and hold it to read more. The latest text survives drawing clears until the next reply, pause, or session end. iOS controls automatic expansion. Rapid replies can share one Island update. The Lock Screen layout only shows session status. Open **Replies** inside PocketGlide for the last 24 replies. They clear on session end. Replies could be audible to others and visible in shared screen images.
+
+### Test on a phone
+
+1. Preview the voice and confirm the selected speaker or headphones play the phrase clearly.
+2. Start a supervised session on a non-sensitive screen. Ask “What is twelve times seven? Say the answer without touching the screen.” Check for one spoken reply and one history entry.
+3. Ask “Open Calculator, tap seven, and tell me which number is displayed.” Verify the actual result and background speech in Voice only. Ask a follow-up while the reply plays. Confirm the agent hears it, then try again during an iPhone screen recording with the recording microphone on. Check that the assistant never responds to its own voice.
+4. Try Skip, Pause, Resume and Stop. Verify that Stop ends speech and clears the history. Select Text only and repeat. Verify the Dynamic Island updates without speech or a chime.
+
+For an offline Debug check, launch with `--check-skydive-voice`. The app renders a fixed English phrase into memory and writes only the selected voice, Hebrew availability and synthesis status to `Library/Caches/skydive-voice-check-55.txt`. It does not start a control session.
+
+## Start with Siri or the Action button
+
+After sign-in, phone pairing and sharing consent, say **“Siri, start PocketGlide”** or **“Siri, start a session in PocketGlide.”** To use the hardware button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select **Start PocketGlide** under PocketGlide. Press and hold the button. The **Open App** shortcut only opens the app.
+
+**PocketGlide Auto** is an optional shortcut for automatic recovery. Run `python3 Scripts/make-skydive-shortcut.py` on the signing Mac with your local build settings, then run `xcodegen generate` before building. The shortcut is specific to your bundle and team. If it isn't synced to your phone, use **PocketGlide → Settings → Save PocketGlide Auto → Save to Files**, open the saved file, then tap **Add Shortcut**. Select **PocketGlide Auto** for the Action Button. Keep the original **Start PocketGlide** for manual recovery.
+
+On Wi-Fi or cellular, if the local tunnel drops or route verification fails during startup, PocketGlide restarts its saved VPN once and checks the paired phone again. Only on cellular alone, if the phone’s local service still refuses the connection through the restored VPN, can PocketGlide Auto cycle cellular data. Wi-Fi stays on throughout.
+
+The workflow runs **Start PocketGlide Automatically**. Successful and duplicate starts return no text. The final **Nothing** action discards the conditional result on both paths. Only when its output equals `Retry` does it run **Set Cellular Data Off → Retry PocketGlide Controls → Set Cellular Data On → Finish PocketGlide Startup**. This interrupts Personal Hotspot. If Shortcuts stops midway, restore data manually. The retry action returns even on a local failure so Shortcuts can restore data before reporting an error. The handoff is in memory and expires between actions. Starting the app again cannot resume an abandoned call.
+
+Unlock if prompted. Start PocketGlide runs in the background and shares the current screen and microphone with OpenAI. Use a non-sensitive screen. The shortcut requires an existing VPN profile, microphone permission and Live Activities. It uses your saved audio settings. If you see a setup error, open PocketGlide and complete one manual start.
+
+Watch the Dynamic Island. The phone symbol means finding the paired iPhone, the dots mean connecting, and the cyan dot means sharing has started. Press and hold the Island for details. Tap it to open PocketGlide for Pause or Stop. Starting again leaves an active or paused session alone. The app tries the local connection on any network. Cellular internet can reach OpenAI while the iPhone control service remains unreachable through the local VPN. Start with Cellular Data on. If PocketGlide prompts **Data off**, briefly turn off Cellular Data in Control Center and close it. This interrupts Personal Hotspot. If that would be disruptive, use Wi-Fi instead. When **Data on** appears, turn data back on, close Control Center and wait for service. Restore data within 15 seconds even if startup fails or you cancel. PocketGlide checks the existing control link after the switch before sharing. This recovery is based on [Mobile Dive’s cellular test](https://github.com/PallavAg/mobile-dive/blob/main/Docs/Investigations.md#cellular-startup). A failed local connection alone does not mean the pairing is invalid.
+
+## System screens and keyboard
+
+Ask “Open Control Center” or “Show the App Switcher.” PocketGlide goes Home first when leaving its own listening screen. It uses a top-right pull or a bottom-edge swipe with a hold. If the App Switcher stays closed, the agent can try two Home presses. iOS may ignore synthetic edge gestures. Verify the visible result before using a control.
+
+For a typing check, open an empty note, ask for a short phrase, then type manually in the same field. The virtual keyboard connects on the first key and disconnects after 450 ms of inactivity. Direct input supports printable US ASCII in groups of up to 32 characters. For Hebrew and other layouts the agent can try tapping visible keys. Verify the result before continuing. A stale command after a tap is rejected until the agent sees a new frame.
+
+## First session
+
+| | On your iPhone |
+|:--:|:--|
+| **01** | **Connect ChatGPT.** Approve sign-in on OpenAI’s page. The app saves your session in the iPhone Keychain. |
+| **02** | **Set up phone control.** Keep Wi-Fi on and your phone upright. Allow Local Network access and the local VPN. If prompted, follow the pairing instructions below. |
+| **03** | **Start session.** Confirm sharing and allow the microphone. Wait for **Listening**, then say *“Open Calculator and tap seven.”* |
+| **04** | **Check the result.** Tap the Live Activity to return to PocketGlide. Choose **Pause** to take a break or **Stop session** to finish. |
+
+<details>
+<summary><strong>Pair this iPhone for the first time</strong></summary>
+
+In **Settings → Phone control**, tap **Start pairing**. Wait for six digits to appear before leaving PocketGlide. Open the iPhone’s **Settings → Privacy & Security → Developer Mode**, select **PocketGlide**, and enter the code. Keep it private.
+
+Return to PocketGlide and tap **Done** when the screen and touch checks finish. Future sessions reuse the saved pairing.
+
+</details>
+
+<details>
+<summary><strong>Using Tailscale or another VPN?</strong></summary>
+
+PocketGlide’s [embedded tunnel](Docs/embedded-tunnel.md) routes phone-control traffic back to the iPhone. Activating it can disconnect another VPN, including Tailscale. Stopping voice control leaves the tunnel available for the next session.
+
+To turn it off, open **Settings → Phone control → … → Disconnect** in PocketGlide. Reconnect your usual VPN if needed.
+
+</details>
+
+## Build for iPhone
+
+Use a **physical iPhone running iOS 27** with Developer Mode enabled. On the Mac, select Xcode 27, prepare the phone in Xcode, and use an Apple development team that supports the Network Extensions capability.
+
+Install Git, Python 3, XcodeGen, ripgrep and Rust via rustup. Ensure both `cargo` and `rustup` are on your path.
+
+```sh
+git clone https://github.com/ohadza1/pocketglide-ios.git
+cd pocketglide-ios
+cp Config/Local.xcconfig.example Config/Local.xcconfig
+```
+
+Set your unique bundle ID and team ID in the ignored local configuration.
+
+```xcconfig
+PROBE_BUNDLE_ID = com.example.pocketglide
+PROBE_TEAM = YOUR_TEAM_ID
+```
+
+```sh
+# Optional, after filling in the local signing settings
+python3 Scripts/make-skydive-shortcut.py
+bash Scripts/build-macos.sh
+open CellUseDemo.xcodeproj
+```
+
+The [build script](Scripts/build-macos.sh) fetches the pinned dependencies, builds the Rust bridge, generates the Xcode project, compiles an unsigned device build, and runs the Swift package tests. Select the **CellUseDemo** scheme and your iPhone in Xcode. Choose **Product → Run** to sign and install **PocketGlide**.
+
+## Privacy and control
+
+> [!IMPORTANT]
+> **Start session** shares your microphone and entire screen, including visible notifications. After the first confirmation, sharing starts with one tap. Returning to the app keeps sharing active until you pause or stop.
+
+- **Your controls** · Use **Settings → Ask before sharing next time** to restore the confirmation. Sign out in Settings to remove the saved ChatGPT session.
+- **Your data** · The local report records timings, command categories and outcomes. It excludes screenshots, audio, transcripts, typed text and coordinates. A new session replaces the report.
+- **Your usage** · **Settings → Usage & last run** shows available account limits and estimates the change during a session. Rounding, delayed updates and other activity can affect the estimate.
+- **Your safety** · A delivered tap can still hit the wrong target. Supervise actions, silence sensitive notifications and pause before opening private screens. Avoid purchases, passwords and destructive actions.
+
+### Screen capture and microphone
+
+PocketGlide streams a sequence of screenshots over WebRTC. It skips duplicate frames, waits for fresh images after taps and checks whether a list is still moving after a scroll. Fast animations can still make the next action take longer.
+
+Use **Settings → Test microphone** to check sound locally without starting a session. **Test phone control** checks screenshot capture over the local VPN. Neither test sends audio or screenshots to OpenAI.
+
+<details>
+<summary><strong>Why we left out HEVC capture and Automation Mode</strong></summary>
+
+- **HEVC display streaming.** During testing, both PocketGlide and Voice Memos received silence, even after PocketGlide closed. Restarting the iPhone restored sound. An [Apple engineer explains](https://developer.apple.com/forums/thread/837948) that interactive Device Hub sessions disable microphone and camera input for privacy. That makes the display service a likely cause. We couldn't confirm why the silence persisted or isolate the codec itself.
+- **Automation Mode.** We tried reading the accessibility state of switches before tapping them. iOS sometimes requested a passcode on every session, startup could stall, and the automation indicator sometimes remained after Stop. This build uses screenshots to locate controls. Check important results, especially alarms.
+
+</details>
+
+## Inside the app
+
+| Layer | What it does |
+|---|---|
+| [SwiftUI](Examples/CellUseDemo/GlideHome.swift) · [Metal](Examples/CellUseDemo/SkydiveGlass.swift) | Renders the glass mark and manages session controls. The animation respects Reduce Motion. |
+| [WebRTC](Examples/CellUseDemo/GlideLive.swift) | Carries microphone audio, screen frames, commands and acknowledgments directly between the phone and the remote service. |
+| [Frame processing](Examples/CellUseDemo/SkydiveRenderer.swift) | Resizes screen images off the main thread and skips identical frames when the screen is idle. |
+| [Touch delivery](Examples/CellUseDemo/GlideCommands.swift) | Maintains contact through a drag and rejects queued input from an earlier screen after navigation. |
+| [Live Activity](Examples/SkydiveActivity/SkydiveWidget.swift) | Shows session status on the Lock Screen and Dynamic Island. |
+| [Local diagnostics](Examples/CellUseDemo/GlideDiagnostics.swift) | Records the last run and separates screen processing time from command execution. |
+
+<details>
+<summary><strong>Run the app checks on macOS</strong></summary>
+
+```sh
+set -e
+for check in audio live reconnect login diagnostics renderer glass shortcut tunnel-restart; do
+  bash "Scripts/test-${check}.sh"
+done
+```
+
+The glass test needs a Metal-capable Mac. These checks cover local behavior. Voice recognition, account access and accurate placement on the Home Screen still require a physical-device test.
+
+</details>
+
+## Credits
+
+- [JuanQuenga/skydive-ios](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) provided the iOS app and Skydive integration, version 0.22.1. [Raynan Wuyep and the cell-use contributors](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee) built the underlying SDK.
+- The app uses [Javier Soto’s Device Hub](https://github.com/JaviSoto/device-hub-ios), [Jackson Coxson’s idevice](https://github.com/jkcoxson/idevice) and [WebRTC](https://github.com/stasel/WebRTC).
+- [Freefall’s protocol notes](https://github.com/colonelpanic8/freefall/blob/main/docs/protocol.md) informed live replies. [anandx’s proposal](https://github.com/JuanQuenga/skydive-ios/pull/5) inspired Live Activity replies. [Mobile Dive’s cellular tests](https://github.com/PallavAg/mobile-dive/blob/main/Docs/Investigations.md#cellular-startup) informed network recovery.
+
+## License
+
+PocketGlide modifications by [ohadza1](https://github.com/ohadza1) are released under [Apache 2.0](LICENSE). See [NOTICE](NOTICE), [changes from upstream](MODIFICATIONS.md) and [third-party licenses](THIRD_PARTY_NOTICES.md). Dependencies retain their own terms. Product names identify the services and upstream work. No rights to third-party brands or artwork are granted.

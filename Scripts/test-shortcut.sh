@@ -1,0 +1,251 @@
+#!/bin/bash
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+# Run the actual shortcut and shared host without opening the mic or a network session.
+sed -e '/^import UIKit/d' -e '/^import AVFoundation/d' -e 's/UserDefaults.standard/Defaults.shared/g' Examples/CellUseDemo/SkydiveSession.swift > "$tmp/Session.swift"
+sed -n -e '/^import Foundation/p' -e '/^@MainActor enum PhoneStartup/,$p' Examples/CellUseDemo/PhoneStartup.swift > "$tmp/startup.swift"
+cat > "$tmp/test.swift" <<'SWIFT'
+import Foundation
+import AppIntents
+func audioIntent<T: AudioRecordingIntent & AudioPlaybackIntent>(_ intent: T.Type) {}
+struct GlideError: Error { let message:String; init(_ s:String) { message=s } }
+@MainActor final class UIApplication {
+    static let shared = UIApplication()
+    enum State { case foregroundActive, foregroundInactive }
+    struct Scene { var activationState:State }
+    var connectedScenes = [Scene]()
+    var isProtectedDataAvailable = true
+}
+@MainActor final class AVAudioApplication {
+    static let shared = AVAudioApplication()
+    enum Permission { case denied, granted }
+    var recordPermission = Permission.granted
+}
+@MainActor final class Defaults {
+    static let shared = Defaults()
+    var consent = true
+    func bool(forKey key:String) -> Bool { key == "glide.connectedOnce" || consent }
+}
+enum GlideReconnectError: Error { case localService }
+enum SkydiveAttributes {
+    enum Phase { case finding,connecting,dataOff,localRetry,dataOn,checking,automaticRetry }
+}
+@MainActor final class PhonePath {
+    static weak var latest:PhonePath?
+    static var wifi=false
+    init() { Self.latest=self; hasWiFi=Self.wifi }
+    var hasCellular:Bool? = true, hasWiFi:Bool? = false
+    var cancelled=false
+    var online=true
+    func cancel() { cancelled=true }
+    func waitForInternet() async throws {
+        precondition(hasCellular == true || hasWiFi == true)
+        if !online { throw GlideError("Offline") }
+    }
+}
+@MainActor final class ProbeModel {
+    enum State { case connected, disconnected }
+    struct Tunnel { var status:State = .connected }
+    var localConnection=Tunnel()
+    var discoveryActive=false, refused=0, dropped=false
+    var stale=false
+    var receivedFrameCount:Int { if !stale { frames += 1 }; return frames }
+    var frames=0
+    func readyForSkydive(fromShortcut:Bool) -> Bool { hasSession }
+    var pairing=false, closing=false, hasSession=false, connecting=false, backgrounded=false
+    var delay=false, fails=false
+    var connections=0
+    func sceneChanged(isBackground:Bool,streamingAudio:Bool) { backgrounded=isBackground }
+    func restorePhone(fromShortcut:Bool, cellularOnly:()->Bool = { false }, wifiAvailable:()->Bool = { false }) async throws {
+        connections += 1
+        if refused > 0 { refused -= 1; throw GlideReconnectError.localService }
+        if dropped { localConnection.status = .disconnected }
+        if delay { try await Task.sleep(for:.seconds(14)) }
+        if fails { throw CancellationError() }
+        hasSession=true
+    }
+    func startFailure(_ error:Error) -> String { "Phone unavailable" }
+    func stop() async { hasSession=false }
+}
+@MainActor final class GlideAccount {
+    var busy=false, signedIn=true
+    func restoreIfNeeded() {}
+    func usage() async -> Int { 1 }
+}
+@MainActor final class Activity {
+    var isActive=false, allowed=true
+    var dismiss:(@MainActor () -> Void)?
+    typealias Phase = SkydiveAttributes.Phase
+    var phases = [Phase]()
+    func start(_ phase:Phase,onDismiss:@escaping @MainActor () -> Void) -> Bool {
+        dismiss=onDismiss
+        phases=[phase]
+        isActive=allowed
+        return allowed
+    }
+    func update(_ phase:Phase) { phases.append(phase) }
+    func end() { isActive=false }
+}
+@MainActor final class GlideLive {
+    var active=false, streaming=false, paused=false
+    var message=""
+    let activity = Activity()
+    func background(_ value:Bool) {}
+    func start(_ model:ProbeModel,_ account:GlideAccount,meter:Task<Int,Never>,tappedAt:Double,fromShortcut:Bool) {
+        precondition(activity.isActive && fromShortcut && model.hasSession)
+        active=true
+        streaming=true
+    }
+    func stop() { active=false; streaming=false; activity.end() }
+}
+@main struct Check {
+    @MainActor static func main() async throws {
+        audioIntent(StartSkydiveIntent.self)
+        audioIntent(StartAutomaticSkydiveIntent.self)
+        audioIntent(FinishAutomaticSkydiveIntent.self)
+        let s = SkydiveSession.shared
+        func denied() async {
+            do { try await s.startShortcut(); fatalError("Unexpected start") } catch {}
+            precondition(s.reconnect == nil && !s.live.active && !s.live.activity.isActive)
+        }
+        Defaults.shared.consent=false
+        await denied()
+        Defaults.shared.consent=true
+        UIApplication.shared.isProtectedDataAvailable=false
+        await denied()
+        UIApplication.shared.isProtectedDataAvailable=true
+        s.account.signedIn=false
+        await denied()
+        s.account.signedIn=true
+        AVAudioApplication.shared.recordPermission = .denied
+        await denied()
+        AVAudioApplication.shared.recordPermission = .granted
+        s.live.activity.allowed=false
+        await denied()
+        s.live.activity.allowed=true
+        precondition(s.model.connections == 0)
+        _ = try await StartSkydiveIntent().perform()
+        precondition(s.model.backgrounded && s.live.streaming && s.live.activity.phases == [.finding,.connecting])
+        try await s.startShortcut()
+        precondition(s.model.connections == 1)
+        s.live.activity.dismiss?()
+        precondition(!s.live.active)
+        s.model.fails=true
+        await denied()
+        precondition(s.problem == "Phone unavailable")
+        s.model.fails=false
+        s.model.delay=true
+        let task = Task { try await s.startShortcut() }
+        while !s.shortcutStarting { await Task.yield() }
+        task.cancel()
+        do { try await task.value; fatalError() } catch is CancellationError {}
+        precondition(!s.live.active && !s.live.activity.isActive && s.reconnect == nil)
+        s.model.delay=false
+        PhonePath.wifi=true
+        func automaticOutput() async throws -> String? {
+            let result = try await StartAutomaticSkydiveIntent().perform()
+            return result.value ?? nil
+        }
+        let started = try await automaticOutput()
+        precondition(started == nil && s.live.streaming)
+        let repeated = try await automaticOutput()
+        precondition(repeated == nil)
+        s.live.stop()
+        s.model.refused=1
+        do { _ = try await s.startAutomatic(); fatalError() } catch {}
+        PhonePath.wifi=false
+        for test in ["success","failed","cancelled","revoked","locked","early","expired"] {
+            s.model.hasSession=false
+            s.model.refused = test == "failed" ? 2 : 1
+            let result = try await automaticOutput()
+            precondition(result == "Retry" && !s.live.active && s.shortcutStarting)
+            let duplicate = try await automaticOutput()
+            precondition(duplicate == nil)
+            if test == "early" {
+                do { try await s.finishAutomatic(); fatalError() } catch {}
+                precondition(!s.live.active)
+                s.live.activity.dismiss?()
+            }
+            if test == "expired" { try await Task.sleep(for:.seconds(8.2)) }
+            PhonePath.latest?.hasCellular=false
+            if test == "locked" { UIApplication.shared.isProtectedDataAvailable=false }
+            _ = await RetrySkydiveControlsIntent().perform()
+            UIApplication.shared.isProtectedDataAvailable=true
+            precondition(!s.live.active)
+            PhonePath.latest?.hasCellular=true
+            if test == "cancelled" { s.live.activity.dismiss?() }
+            if test == "revoked" { Defaults.shared.consent=false }
+            do {
+                _ = try await FinishAutomaticSkydiveIntent().perform()
+                precondition(test == "success" && s.live.streaming)
+                s.live.stop()
+            } catch {
+                precondition(test != "success" && !s.live.active)
+            }
+            Defaults.shared.consent=true
+            while s.shortcutStarting { await Task.yield() }
+            precondition(!s.live.activity.isActive && s.reconnect == nil)
+            await s.retryAutomatic()
+            do { try await s.finishAutomatic(); fatalError() } catch {}
+        }
+        print("No output on startup or duplicate presses, Wi-Fi bypass, offline errors, expiry, lock, dismissal and consent checks passed")
+        for shortcut in [false,true] {
+            let model = ProbeModel()
+            model.refused=1
+            let path = PhonePath()
+            var steps = [SkydiveAttributes.Phase]()
+            try await PhoneStartup.connect(model,fromShortcut:shortcut,path:path) { phase in
+                steps.append(phase)
+                if phase == .dataOff { path.hasCellular=false }
+                if phase == .dataOn { precondition(model.hasSession); path.hasCellular=true }
+            }
+            precondition(steps == [.dataOff,.localRetry,.dataOn,.checking])
+            precondition(path.cancelled && model.connections == 2 && model.hasSession)
+        }
+        for test in ["wifi","unknown","wifiJoined","lost","failed","offline","cancel","stale","slow"] {
+            let model = ProbeModel()
+            let path = PhonePath()
+            model.refused = test == "failed" ? 2 : 1
+            model.dropped = test == "lost"
+            model.stale = test == "stale"
+            model.delay = test == "slow"
+            path.online = test != "offline"
+            if test == "wifi" { path.hasWiFi=true }
+            if test == "unknown" { path.hasWiFi=nil }
+            var steps = [SkydiveAttributes.Phase]()
+            let attempt = Task {
+                try await PhoneStartup.connect(model,fromShortcut:true,path:path) { phase in
+                    steps.append(phase)
+                    if phase == .dataOff {
+                        if test == "wifiJoined" { path.hasWiFi=true }
+                        else { path.hasCellular=false }
+                    }
+                    if phase == .dataOn && test != "cancel" { path.hasCellular=true }
+                }
+            }
+            if test == "cancel" {
+                while steps.last != .dataOn { await Task.yield() }
+                attempt.cancel()
+            }
+            do {
+                try await attempt.value
+                precondition(test == "wifiJoined" && model.hasSession && !steps.contains(.dataOn))
+            } catch GlideReconnectError.localService {
+                precondition(["wifi","unknown"].contains(test) && steps.isEmpty)
+            } catch is CancellationError {
+                precondition(test == "cancel" && !model.hasSession)
+            } catch let error as GlideError {
+                precondition(["lost","failed","offline","stale","slow"].contains(test) && !model.hasSession)
+                if test == "failed" || test == "slow" { precondition(error.message == PhoneStartup.restoreMessage) }
+            }
+            precondition(path.cancelled)
+        }
+        print("Cellular handoff, Wi-Fi, unknown route, service failure, lost link, TLS failure and cancellation passed")
+        print("Background intent, permission gates, cold start, progress, repeat, dismissal, failure and cancellation passed")
+    }
+}
+SWIFT
+swiftc -swift-version 6 -parse-as-library Examples/CellUseDemo/StartSkydiveIntent.swift "$tmp/Session.swift" "$tmp/startup.swift" "$tmp/test.swift" -o "$tmp/check"
+"$tmp/check"

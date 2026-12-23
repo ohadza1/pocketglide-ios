@@ -1,0 +1,318 @@
+// Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
+import Foundation
+import CellUse
+
+// Only these complete gestures may start outside the ordinary touch area.
+// Both still require a fresh frame outside PocketGlide.
+enum SystemGesture: String, CaseIterable {
+    case controlCenter = "control_center"
+    case appSwitcher = "app_switcher"
+
+    var action: PhoneAction {
+        switch self {
+        case .controlCenter: .swipe(fromX:0.82,fromY:0.001,toX:0.82,toY:0.55,duration:0.32)
+        case .appSwitcher: .swipe(fromX:0.5,fromY:0.999,toX:0.5,toY:0.55,duration:0.36)
+        }
+    }
+
+    static func match(_ command: [String:Any]) -> SystemGesture? {
+        guard GlideCursor.unmodified(command) else { return nil }
+        switch command["type"] as? String {
+        case "computer.text":
+            return allCases.first { command["text"] as? String == "[[skydive:\($0.rawValue)]]" }
+        case "computer.hotkey":
+            guard command["keys"] == nil, let name = command["name"] as? String else { return nil }
+            return Self(rawValue:name)
+        case "computer.press":
+            guard command["character"] == nil, let key = command["key"] as? String else { return nil }
+            return Self(rawValue:key)
+        default: return nil
+        }
+    }
+}
+
+struct GlideCursor {
+    static func unmodified(_ command: [String:Any]) -> Bool {
+        command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true
+    }
+
+    static func requestsDoubleHome(_ command: [String:Any]) -> Bool {
+        unmodified(command) && command["type"] as? String == "computer.text" &&
+        command["text"] as? String == "[[skydive:double_home]]"
+    }
+
+    static func requestsBackspace(_ command: [String:Any]) -> Bool {
+        unmodified(command) && command["type"] as? String == "computer.press" &&
+        command["character"] == nil && (command["key"] as? String)?.lowercased() == "backspace"
+    }
+
+    let width: Int
+    let height: Int
+    var x: Double?
+    var y: Double?
+    private(set) var dragStart: CGPoint?
+
+    var isVerticalDrag: Bool {
+        guard let start = dragStart, let x, let y else { return false }
+        return abs(y - start.y) > abs(x - start.x)
+    }
+
+    // The listening surface has no remote tap targets. Only a navigation
+    // request may leave it. Keep all text and touch input outside the app.
+    static func permitsCommand(_ command: [String:Any], outsideApp: Bool) -> Bool {
+        if outsideApp || requestsHome(command) { return true }
+        switch command["type"] as? String {
+        case "computer.inspect", "computer.wait", "computer.sleep": return true
+        default: return false
+        }
+    }
+
+    static func requestsHome(_ command: [String:Any]) -> Bool {
+        guard unmodified(command) else { return false }
+        switch command["type"] as? String {
+        case "computer.press": return (command["key"] as? String)?.lowercased() == "home"
+        case "computer.hotkey":
+            let keys = command["keys"] as? [String]
+            guard keys == nil || keys?.count == 1 else { return false }
+            let name = (command["name"] as? String ?? keys?.first ?? "").lowercased()
+            return name == "home" || name == "show_desktop"
+        default: return false
+        }
+    }
+
+    // A desktop drag can span several server messages, including a long hold
+    // without movement. Keep a physical contact down across those messages.
+    mutating func contact(_ command: [String:Any]) throws -> [PhoneInputEvent]? {
+        let kind = command["type"] as? String
+        let invalid = GlideError("Invalid touch sequence.")
+        func point(_ x: Double?, _ y: Double?) throws -> CGPoint {
+            guard let x, let y, (0...1).contains(x/Double(width)),
+                  (0.055...0.95).contains(y/Double(height)) else { throw invalid }
+            return CGPoint(x:x/Double(width),y:y/Double(height))
+        }
+        if dragStart == nil {
+            if kind == "computer.release" { throw invalid }
+            guard kind == "computer.drag" || kind == "computer.hold",
+                  command["to"] == nil, command["x"] == nil, command["y"] == nil else { return nil }
+            _ = try decode(command)
+            let p = try point(x,y)
+            return [.touch(x:p.x,y:p.y,phase:.began)]
+        }
+        switch kind {
+        case "computer.move":
+            let a = try point(x,y)
+            _ = try decode(command)
+            let b = try point(x,y)
+            let count = min(12,max(1,Int(ceil(hypot(b.x-a.x,b.y-a.y)*22))))
+            let slowFinish = isVerticalDrag
+            return (1...count).map { i in
+                let t = Double(i)/Double(count)
+                let f = slowFinish ? t * (2 - t) : t
+                return .touch(x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f,phase:.moved)
+            }
+        case "computer.release":
+            let p = try point(x,y)
+            dragStart = nil
+            return [.touch(x:p.x,y:p.y,phase:.ended)]
+        case "computer.wait","computer.sleep","computer.inspect": return nil
+        default: throw invalid
+        }
+    }
+
+    private func swipe(_ from: CGPoint, _ to: CGPoint) throws -> PhoneAction {
+        let action = PhoneAction.swipe(fromX:from.x/Double(width),fromY:from.y/Double(height),
+            toX:to.x/Double(width),toY:to.y/Double(height),duration:0.35)
+        guard action.inputValidationError == nil,
+              min(from.y,to.y) >= Double(height)*0.055, max(from.y,to.y) <= Double(height)*0.95 else {
+            throw GlideError("Swipe outside app area.")
+        }
+        return action
+    }
+
+    mutating func decode(_ command: [String:Any]) throws -> PhoneAction? {
+        let invalid = GlideError("Unsupported control request")
+        func axis(_ value: Any?, _ previous: Double?, _ limit: Int) throws -> Double? {
+            guard let value else { return previous }
+            let axis = value as? [String:Any]
+            var n = value as? Double ?? axis?["absolute"] as? Double
+            if let delta = axis?["relative"] as? Double, let previous { n = previous + delta }
+            guard let n, n.isFinite, n >= 0, n < Double(limit) else { throw invalid }
+            return n
+        }
+        guard Self.unmodified(command) else { throw invalid }
+        if let gesture = SystemGesture.match(command) { return gesture.action }
+        switch command["type"] as? String {
+        case "computer.move","computer.click":
+            let a = try axis(command["x"],x,width)
+            let b = try axis(command["y"],y,height)
+            x = a; y = b
+            if command["type"] as? String == "computer.move" { return nil }
+            guard let a, let b, (command["button"] as? String ?? "left") == "left",
+                  ((command["count"] ?? command["clicks"]) as? Int ?? 1) == 1,
+                  (0.055...0.95).contains(b/Double(height)) else { throw invalid }
+            return .tap(x:a/Double(width),y:b/Double(height))
+        case "computer.drag","computer.hold":
+            let button = (command["button"] ?? command["key"]) as? String
+            guard button == "left" || (button == nil && command["type"] as? String == "computer.drag") else { throw invalid }
+            let from = command["from"] as? [String:Any]
+            guard let a = try axis(from?["x"],x,width), let b = try axis(from?["y"],y,height) else { throw invalid }
+            let start = CGPoint(x:a,y:b)
+            let end = command["to"] as? [String:Any] ?? command
+            if end["x"] == nil && end["y"] == nil {
+                dragStart = start; x = a; y = b
+                return nil
+            }
+            dragStart = nil
+            guard let c = try axis(end["x"],a,width), let d = try axis(end["y"],b,height) else { throw invalid }
+            // Normalize only unambiguous, single-command edge pulls.
+            let sx = a/Double(width), sy = b/Double(height), ey = d/Double(height)
+            if from?["x"] != nil, from?["y"] != nil, end["y"] != nil, abs(a-c) < 0.12*Double(width), (0.35...0.7).contains(ey) {
+                if sx >= 0.8, sy <= 0.025 { return SystemGesture.controlCenter.action }
+                if (0.35...0.65).contains(sx), sy >= 0.975 { return SystemGesture.appSwitcher.action }
+            }
+            let action = try swipe(start,CGPoint(x:c,y:d))
+            x = c; y = d
+            return action
+        case "computer.scroll":
+            let dx = (command["dx"] ?? command["delta_x"]) as? Double ?? 0
+            let vertical = (command["dy"] ?? command["delta_y"] ?? command["y"]) as? Double ?? 0
+            if abs(dx) > abs(vertical) {
+                let start = dx < 0 ? 0.8 : 0.2
+                return .swipe(fromX:start,fromY:0.5,toX:1-start,toY:0.5,duration:0.35)
+            }
+            guard let dy = (command["dy"] ?? command["delta_y"] ?? command["y"]) as? Double, dy != 0 else { throw invalid }
+            // Keep adjacent views overlapping. Small wheel corrections should
+            // move roughly one row, even on a tall screen.
+            let distance = min(0.32, max(0.08, abs(dy) * 0.02))
+            let start = 0.5 + (dy < 0 ? distance : -distance) / 2
+            return .swipe(fromX:0.5,fromY:start,toX:0.5,toY:1-start,duration:0.35)
+        case "computer.hotkey":
+            guard command["name"] as? String == "spotlight" else { throw invalid }
+            // Spotlight gesture on the Home Screen.
+            return .swipe(fromX:0.5,fromY:0.3,toX:0.5,toY:0.77,duration:0.3)
+        case "computer.press":
+            guard let key = (command["character"] ?? command["key"]) as? String else { throw invalid }
+            let value = key == "space" ? " " : key
+            guard value.count == 1,
+                  PhoneAction.typeText(value).inputValidationError == nil else { throw invalid }
+            return .typeText(value)
+        case "computer.text":
+            guard let text = command["text"] as? String,
+                  !text.lowercased().contains("[[skydive:") else { throw invalid }
+            let action = PhoneAction.typeText(text)
+            guard action.inputValidationError == nil else { throw invalid }
+            return action
+        case "computer.release":
+            defer { dragStart = nil }
+            guard let start = dragStart, let x, let y else { return nil }
+            return try swipe(start,CGPoint(x:x,y:y))
+        default: throw invalid
+        }
+    }
+}
+
+// Keep the session alive while the target app changes orientation, the
+// input service reattaches, or the display waits for a fresh frame.
+enum GlideControlState: Equatable {
+    case disconnected, paused, ready
+
+    static func evaluate(sameDevice: Bool, channelOpen: Bool, background: Bool,
+                         inputReady: Bool, freshFrame: Bool) -> Self {
+        guard sameDevice, channelOpen else { return .disconnected }
+        return background && inputReady && freshFrame ? .ready : .paused
+    }
+}
+
+// A screenshot can still be in flight when a swipe ends. Require the prior
+// capture to have arrived after lift, and allow the page animation to settle.
+// Reject commands already queued against the old view, even in the same batch.
+struct NavigationFeedback {
+    private(set) var pending: Date?
+    private var publishedAt = -Double.infinity
+
+    private(set) var vertical = false
+
+    private(set) var tap = false
+
+    private var typing = false
+
+    mutating func began(at lift: Date, vertical: Bool = false, tap: Bool = false, typing: Bool = false) {
+        self.typing = typing
+        self.tap = tap
+        pending = lift
+        self.vertical = vertical
+    }
+
+    func ready(previous: Date, frame: Date) -> Bool {
+        guard let pending else { return true }
+        // Allow the temporary keyboard to disconnect and iOS to finish
+        // restoring the keyboard layout before accepting more coordinates.
+        let minimum = typing ? 0.9 : (tap ? 0.12 : 0.35)
+        return previous > pending && frame > previous && frame.timeIntervalSince(pending) >= minimum
+    }
+
+    mutating func published(at time: Double) {
+        guard pending != nil else { return }
+        pending = nil
+        vertical = false
+        tap = false
+        publishedAt = time
+    }
+
+    func accepts(arrival: Double, kind: String?) -> Bool {
+        switch kind {
+        case "computer.inspect", "computer.sleep", "computer.wait": return true
+        default: return pending == nil && arrival >= publishedAt
+        }
+    }
+}
+
+// Only drawing labels are replies. computer.text is keyboard input and may be private.
+enum AgentReply: Equatable {
+    case say(String), clear
+
+    init?(_ body: [String:Any]) {
+        switch body["type"] as? String {
+        case "computer.annotations.clear", "annotations.clear": self = .clear
+        case "computer.ink":
+            guard body["tool"] as? String == "text1",
+                  let raw = body["text"] as? String, raw.utf8.count <= 2048 else { return nil }
+            let line = raw.components(separatedBy: .controlCharacters).joined(separator: " ")
+                .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard !line.isEmpty else { return nil }
+            self = .say(String(line.prefix(280)))
+        default: return nil
+        }
+    }
+}
+
+struct ReplyHistory {
+    struct Entry: Identifiable {
+        let id = UUID()
+        let time = Date()
+        let text: String
+    }
+    private(set) var entries = [Entry]()
+    private(set) var current: String?
+    private var lastArrival = -Double.infinity
+
+    mutating func accept(_ reply: AgentReply, arrival: Double, textOnly: Bool = false) -> Bool {
+        switch reply {
+        case .clear:
+            // The server clears its drawing canvas between actions. A text
+            // reply belongs to the conversation and stays until replaced.
+            guard !textOnly else { return false }
+            current = nil
+            lastArrival = -.infinity
+        case .say(let text):
+            // Retransmissions are already filtered by command ID. Two new
+            // text commands can legitimately have the same answer.
+            guard textOnly || entries.last?.text != text || arrival - lastArrival > 3 else { return false }
+            lastArrival = arrival
+            current = text
+            entries.append(Entry(text:text))
+            if entries.count > 24 { entries.removeFirst() }
+        }
+        return true
+    }
+}

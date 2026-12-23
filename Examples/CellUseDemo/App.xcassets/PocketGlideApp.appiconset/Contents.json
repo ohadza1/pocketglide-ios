@@ -1,0 +1,14 @@
+{
+  "images": [
+    {
+      "filename": "PocketGlide.png",
+      "platform": "ios",
+      "idiom": "universal",
+      "size": "1024x1024"
+    }
+  ],
+  "info": {
+    "version": 1,
+    "author": "PocketGlide"
+  }
+}

@@ -1,0 +1,187 @@
+import AVFoundation
+import Foundation
+import Observation
+import UIKit
+
+// One handoff lives only for this launch. It must never resume a session
+// after termination, dismissal, or a long interruption between actions.
+@MainActor final class ShortcutHandoff {
+    enum Step { case starting, needsOff, offline, needsOn, restored, ended }
+    var step: Step = .starting
+    var failure: Error?
+    var deadline = ContinuousClock.now
+
+    func pause(at boundary:Step) async throws {
+        try Task.checkCancellation()
+        deadline = .now.advanced(by:.seconds(8))
+        step = boundary
+        while step == boundary {
+            guard ContinuousClock.now < deadline else { throw GlideError(PhoneStartup.restoreMessage) }
+            try await Task.sleep(for:.milliseconds(30))
+        }
+        try Task.checkCancellation()
+    }
+
+    func wait(while expected:Step) async throws {
+        while step == expected { try await Task.sleep(for:.milliseconds(30)) }
+        try Task.checkCancellation()
+    }
+}
+
+// The app and the background shortcut must share the same phone, microphone,
+// cancellation handle and Live Activity, even before a window exists.
+@MainActor @Observable final class SkydiveSession {
+    static let shared = SkydiveSession()
+    let model = ProbeModel()
+    let account = GlideAccount()
+    let live = GlideLive()
+    var reconnect: Task<Void,Never>?
+    var checkingPhone = false
+    var inSettings = false
+    var inSetup = false
+    var problem = ""
+    private(set) var shortcutStarting = false
+
+    private(set) var recovery: SkydiveAttributes.Phase?
+    private var usedRecovery = false
+
+    private var handoff: ShortcutHandoff?
+
+    enum StartResult { case complete, needsCellularRetry }
+
+    func startAutomatic() async throws -> StartResult {
+        try Task.checkCancellation()
+        guard handoff == nil, !live.active, reconnect == nil, !shortcutStarting else { return .complete }
+        let flow = ShortcutHandoff()
+        handoff = flow
+        let task = Task { @MainActor in
+            defer { flow.step = .ended; handoff = nil }
+            do { try await startShortcut(automation:flow) }
+            catch { flow.failure = error }
+        }
+        do { try await flow.wait(while:.starting) }
+        catch { task.cancel(); throw error }
+        if let failure = flow.failure { throw failure }
+        return flow.step == .needsOff ? .needsCellularRetry : .complete
+    }
+
+    // Always return to Shortcuts so its next action can restore cellular data.
+    // Keep all permission prompts and error presentation outside this step.
+    func retryAutomatic() async {
+        guard let flow = handoff, flow.step == .needsOff else { return }
+        guard ContinuousClock.now < flow.deadline, UIApplication.shared.isProtectedDataAvailable,
+              live.activity.isActive, !Task.isCancelled else { reconnect?.cancel(); return }
+        flow.step = .offline
+        do { try await flow.wait(while:.offline) }
+        catch { reconnect?.cancel() }
+    }
+
+    func finishAutomatic() async throws {
+        try Task.checkCancellation()
+        guard let flow = handoff, flow.step == .needsOn, ContinuousClock.now < flow.deadline,
+              UIApplication.shared.isProtectedDataAvailable, live.activity.isActive else {
+            throw GlideError("PocketGlide couldn’t reconnect. Check Cellular Data and retry.")
+        }
+        flow.step = .restored
+        do { try await flow.wait(while:.restored) }
+        catch { reconnect?.cancel(); throw error }
+        if let failure = flow.failure { throw failure }
+        guard live.streaming else { throw GlideError("PocketGlide startup was cancelled.") }
+    }
+
+    func preparePhone(fromShortcut:Bool, automation:ShortcutHandoff? = nil) async throws {
+        usedRecovery = false
+        defer { recovery = nil }
+        do {
+            try await PhoneStartup.connect(model,fromShortcut:fromShortcut,automation:automation) { phase in
+                usedRecovery = true
+                recovery = phase
+                if fromShortcut { live.activity.update(phase) }
+            }
+        } catch {
+            if Task.isCancelled && (recovery == .localRetry || recovery == .dataOn) {
+                problem = PhoneStartup.restoreMessage
+            }
+            throw error
+        }
+    }
+
+    func setBackground(_ background: Bool) {
+        live.background(background)
+        model.sceneChanged(isBackground:background,streamingAudio:live.streaming || shortcutStarting)
+    }
+
+    func startShortcut(automation:ShortcutHandoff? = nil) async throws {
+        try Task.checkCancellation()
+        guard handoff === automation, !live.active, reconnect == nil, !shortcutStarting else { return }
+        guard !checkingPhone, !inSetup, !inSettings, !account.busy, !model.pairing else {
+            throw GlideError("Finish setup or close PocketGlide settings before starting.")
+        }
+        guard UIApplication.shared.isProtectedDataAvailable else { throw GlideError("Unlock your iPhone first.") }
+        account.restoreIfNeeded()
+        guard account.signedIn, UserDefaults.standard.bool(forKey:"glide.connectedOnce"),
+              UserDefaults.standard.bool(forKey:"skydive.shareConsent.v2"),
+              AVAudioApplication.shared.recordPermission == .granted else {
+            throw GlideError("Open PocketGlide and start once to complete setup and sharing permissions.")
+        }
+        problem = ""
+        let tap = ProcessInfo.processInfo.systemUptime
+        shortcutStarting = true
+        defer { shortcutStarting = false; reconnect = nil }
+        guard live.activity.start(.finding,onDismiss:{ [weak self] in
+            self?.reconnect?.cancel()
+            self?.live.stop()
+        }) else {
+            throw GlideError("Couldn’t show recording status. Check Live Activities in PocketGlide settings.")
+        }
+        // A cold background launch has no SwiftUI scene to report its phase.
+        let visible = UIApplication.shared.connectedScenes.contains {
+            $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive
+        }
+        setBackground(!visible)
+        let task = Task { @MainActor in
+            let meter = Task { await account.usage() }
+            do {
+                try Task.checkCancellation()
+                try await preparePhone(fromShortcut:true,automation:automation)
+                try Task.checkCancellation()
+                guard account.signedIn, UIApplication.shared.isProtectedDataAvailable,
+                      AVAudioApplication.shared.recordPermission == .granted,
+                      UserDefaults.standard.bool(forKey:"skydive.shareConsent.v2"),
+                      live.activity.isActive else { throw CancellationError() }
+                live.activity.update(.connecting)
+                live.start(model,account,meter:meter,tappedAt:tap,fromShortcut:true)
+                // Keep the system intent alive until the audio session is running.
+                while live.active && !live.streaming && !live.paused {
+                    try await Task.sleep(for:.milliseconds(30))
+                }
+                try Task.checkCancellation()
+                guard live.streaming else {
+                    throw GlideError(live.message.isEmpty ? "Session stopped." : live.message)
+                }
+            } catch {
+                meter.cancel()
+                if !Task.isCancelled {
+                    problem = (error as? GlideError)?.message ?? model.startFailure(error)
+                }
+                if live.active { live.stop() }
+                else if !model.closing && (model.hasSession || model.connecting) { await model.stop() }
+                live.activity.end()
+            }
+        }
+        reconnect = task
+        let timeout = Task {
+            do { try await Task.sleep(for:.seconds(24)) } catch { return }
+            if usedRecovery {
+                do { try await Task.sleep(for:.seconds(30)) } catch { return }
+            }
+            guard !live.streaming, !task.isCancelled else { return }
+            problem = "PocketGlide timed out. Check your connection and try again."
+            task.cancel()
+        }
+        defer { timeout.cancel() }
+        await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
+        if !problem.isEmpty { throw GlideError(problem) }
+        try Task.checkCancellation()
+    }
+}

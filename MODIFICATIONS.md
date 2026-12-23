@@ -1,0 +1,99 @@
+# Changes from upstream
+
+PocketGlide is an independent source distribution maintained by [ohadza1](https://github.com/ohadza1). The baseline is [JuanQuenga/skydive-ios version 0.22.1](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa), built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee). Upstream copyrights and notices remain in force. The release tree omits private history and personal signing files.
+
+## Build 81
+
+- Added on-device speech, text-only replies, Live Activity presentation, audio monitoring and reply history.
+- Added Siri and Action Button startup, background progress and an optional locally generated shortcut. A failed route gets one VPN restart. A fresh connection failure on cellular alone can request the cellular data cycle.
+- Added Control Center and App Switcher gestures, temporary keyboard attachment and disconnection, and checks for fresh screen images after input.
+- Added tests, non-content diagnostics and setup documentation. The input-loop fragment adapts the earlier PNG input work with the same dependency credits.
+- Replaced the original artwork, logo geometry and product branding. The repository retains some internal names for protocol, code and build compatibility. Updated unsigned packaging, optional shortcut handling, license resources and contribution documentation.
+
+## Modified upstream files
+
+- `.github/workflows/validate.yml`
+- `.gitignore`
+- `CHANGELOG.md`
+- `Config/Activity.plist`
+- `Config/Info.plist`
+- `Config/Local.xcconfig.example`
+- `Config/Project.xcconfig`
+- `Docs/README.md`
+- `Docs/releasing.md`
+- `Docs/setup.md`
+- `Examples/CellUseDemo/AudioHealth.swift`
+- `Examples/CellUseDemo/BrowserLogin.swift`
+- `Examples/CellUseDemo/GlideAccount.swift`
+- `Examples/CellUseDemo/GlideCommands.swift`
+- `Examples/CellUseDemo/GlideDiagnostics.swift`
+- `Examples/CellUseDemo/GlideHome.swift`
+- `Examples/CellUseDemo/GlideLive.swift`
+- `Examples/CellUseDemo/GlidePanel.swift`
+- `Examples/CellUseDemo/GlideReconnect.swift`
+- `Examples/CellUseDemo/MicrophoneCheck.swift`
+- `Examples/CellUseDemo/PhoneProbeApp.swift`
+- `Examples/CellUseDemo/PhoneSetup.swift`
+- `Examples/CellUseDemo/ProbeModel.swift`
+- `Examples/CellUseDemo/SessionActivity.swift`
+- `Examples/CellUseDemo/SkydiveAudio.h`
+- `Examples/CellUseDemo/SkydiveAudio.m`
+- `Examples/CellUseDemo/SkydiveBloom.swift`
+- `Examples/CellUseDemo/SkydiveGlass.swift`
+- `Examples/SharedBrand/SkydiveAttributes.swift`
+- `Examples/SharedBrand/SkydiveEmblem.swift`
+- `Examples/SkydiveActivity/SkydiveWidget.swift`
+- `NOTICE`
+- `README.md`
+- `Scripts/build-glide-pairing.sh`
+- `Scripts/package-unsigned.py`
+- `Scripts/test-audio.sh`
+- `Scripts/test-diagnostics.sh`
+- `Scripts/test-glass.sh`
+- `Scripts/test-live.sh`
+- `Scripts/test-reconnect.sh`
+- `Scripts/verify-release.py`
+- `Sources/CellUse/PhoneInputDelivery.swift`
+- `Sources/CellUseTunnel/CellUseTunnelController.swift`
+- `THIRD_PARTY_NOTICES.md`
+- `Templates/EmbeddedTunnel/Info.plist`
+- `project.yml`
+
+## Added files
+
+- `Config/Shortcuts/README.md`
+- `Examples/CellUseDemo/App.xcassets/PocketGlideApp.appiconset/Contents.json`
+- `Examples/CellUseDemo/App.xcassets/PocketGlideApp.appiconset/PocketGlide.png`
+- `Examples/CellUseDemo/IslandReplyCheck.swift`
+- `Examples/CellUseDemo/PhoneStartup.swift`
+- `Examples/CellUseDemo/PocketGlideHero.png`
+- `Examples/CellUseDemo/ReplySpeech.swift`
+- `Examples/CellUseDemo/SkydiveRouteCheck.swift`
+- `Examples/CellUseDemo/SkydiveSession.swift`
+- `Examples/CellUseDemo/StartSkydiveIntent.swift`
+- `Examples/CellUseDemo/en.lproj/AppShortcuts.strings`
+- `Examples/SharedBrand/Brand.xcassets/PocketGlideIcon.imageset/Contents.json`
+- `Examples/SharedBrand/Brand.xcassets/PocketGlideIcon.imageset/PocketGlideSmall.png`
+- `Examples/SharedBrand/Brand.xcassets/PocketGlideMark.imageset/Contents.json`
+- `Examples/SharedBrand/Brand.xcassets/PocketGlideMark.imageset/PocketGlideMark.svg`
+- `Examples/SharedBrand/SilentReply.wav`
+- `Licenses/Swift.md`
+- `Licenses/WebRTC-BSD.md`
+- `Licenses/idevice-MIT.txt`
+- `MODIFICATIONS.md`
+- `Patches/glide-input-loop.rs`
+- `Scripts/make-skydive-shortcut.py`
+- `Scripts/render-identity.swift`
+- `Scripts/test-shortcut.sh`
+- `Scripts/test-tunnel-restart.sh`
+
+## Upstream assets omitted
+
+- `Docs/Brand/skydive.webp`
+- `Examples/CellUseDemo/App.xcassets/AppIcon.appiconset/Contents.json`
+- `Examples/CellUseDemo/App.xcassets/AppIcon.appiconset/Skydive.png`
+- `Examples/CellUseDemo/SkydiveHero.png`
+- `Examples/SharedBrand/Brand.xcassets/SkydiveIcon.imageset/Contents.json`
+- `Examples/SharedBrand/Brand.xcassets/SkydiveIcon.imageset/Icon.png`
+- `Examples/SharedBrand/Brand.xcassets/SkydiveMark.imageset/Contents.json`
+- `Examples/SharedBrand/Brand.xcassets/SkydiveMark.imageset/SkydiveMark.svg`
