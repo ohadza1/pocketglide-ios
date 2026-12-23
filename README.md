@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 82.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 83.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, the Action Button can start sharing in the background. Supervise each session. On cellular, the optional PocketGlide Auto shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -31,6 +31,8 @@ PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga�
 For an offline Debug check, launch with `--check-skydive-voice`. The app renders a fixed English phrase into memory and writes only the selected voice, Hebrew availability and synthesis status to `Library/Caches/skydive-voice-check-55.txt`. It does not start a control session.
 
 ## Start with Siri or the Action button
+
+**Upgrading an existing personal install.** Keep the same local signing team and bundle ID, then install over your current app. If you already assigned Skydive Auto to your Action Button, keep that shortcut. Its action identifiers are unchanged. New installs can use PocketGlide Auto below.
 
 After sign-in, phone pairing and sharing consent, say **“Siri, start PocketGlide”** or **“Siri, start a session in PocketGlide.”** To use the hardware button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select **Start PocketGlide** under PocketGlide. Press and hold the button. The **Open App** shortcut only opens the app.
 

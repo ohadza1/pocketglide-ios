@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 82
+# PocketGlide · Build 83
+
+The personal and release builds now use the same PocketGlide name, artwork and source. Existing installations can upgrade in place with the same signing team and bundle ID. The Action Button keeps its existing app intent identifiers.
+
+## Build 82
 
 English and Hebrew can now be entered via the visible keyboard. The client checks for the right key layout before typing and stops on a missing layout. Text-only replies now get a silent recovery attempt if ActivityKit retained an older state.
 
