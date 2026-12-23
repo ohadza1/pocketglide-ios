@@ -315,17 +315,26 @@ with patch("subprocess.run") as sign:
 args = sign.call_args.args[0]
 workflow = plistlib.loads(Path(args[args.index("--input") + 1]).read_bytes())
 name = workflow["WFWorkflowName"]
-assert name == "Start PocketGlide"
+assert name == "Start Skydive"
 assert Path(args[args.index("--output") + 1]).name == name + ".shortcut"
 demo = Path("Examples/CellUseDemo")
 assert f'forResource:"{name}"' in (demo / "GlideHome.swift").read_text()
+export = (demo / "SessionPermissions.swift").read_text()
+assert f'forResource:"{name}"' in export and f'Save “{name}”' in export
+assert f'Hey Siri, {name[0].lower()}{name[1:]}' in export
+assert name + ".shortcut" in Path("project.yml").read_text()
+assert plistlib.loads(Path("Config/Info.plist").read_bytes())["CFBundleDisplayName"] == "PocketGlide"
 intent = (demo / "StartSkydiveIntent.swift").read_text()
+assert f'"{name}"' not in intent
 strings = (demo / "en.lproj/AppShortcuts.strings").read_text()
 for source, token in [(intent, r"\(.applicationName)"), (strings, "${applicationName}")]:
     assert f'"Start {token}"' not in source
     assert f'"Start {token} manually"' in source
 
 actions = workflow["WFWorkflowActions"]
+for idx in [0, 3, 5]:
+    desc = actions[idx]["WFWorkflowActionParameters"]["AppIntentDescriptor"]
+    assert desc["Name"] == "PocketGlide" and desc["BundleIdentifier"] == "test.glide"
 condition = "is.workflow.actions.conditional"
 data = "is.workflow.actions.cellulardata.set"
 assert [a["WFWorkflowActionIdentifier"] for a in actions] == [

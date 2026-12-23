@@ -34,12 +34,12 @@ struct ShortcutExport: View {
     var body: some View {
         Section {
             ShareLink(item:file) {
-                Label("Save “Start PocketGlide”",systemImage:"square.and.arrow.up")
+                Label("Save “Start Skydive”",systemImage:"square.and.arrow.up")
             }
         } header: {
             Text("Install the shortcut")
         } footer: {
-            Text("Save to Files, open the saved file and tap Add Shortcut. Choose Start PocketGlide in Settings → Action Button → Shortcut. You can also say “Hey Siri, start PocketGlide”. If you switched to a new installation, replace the old shortcut. Cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
+            Text("Save to Files, open the saved file and tap Add Shortcut. Choose Start Skydive in Settings → Action Button → Shortcut. You can also say “Hey Siri, start Skydive”. If you switched to a new installation, replace the old shortcut. Cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
         }
     }
 }
@@ -70,7 +70,7 @@ struct SessionPermissionSheet: View {
                 } footer: {
                     Text("Setup doesn’t start a session. Live Activities show when PocketGlide is running.")
                 }
-                if step == .ready, let file = Bundle.main.url(forResource:"Start PocketGlide",withExtension:"shortcut") {
+                if step == .ready, let file = Bundle.main.url(forResource:"Start Skydive",withExtension:"shortcut") {
                     ShortcutExport(file:file)
                 }
                 Section {

@@ -16,10 +16,10 @@ struct StartSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivi
     }
 }
 
-// The installed “Start PocketGlide” shortcut combines these three actions
+// The installed “Start Skydive” shortcut combines these three actions
 // with system actions for cellular recovery. Reserve its exact name for Siri.
 struct StartAutomaticSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Start PocketGlide Automatically"
+    static let title: LocalizedStringResource = "Start Skydive Automatically"
     static let description = IntentDescription("Start screen and microphone sharing with OpenAI. Returns Retry only when the cellular shortcut needs to reconnect.")
     static let supportedModes: IntentModes = .background
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
@@ -35,7 +35,7 @@ struct StartAutomaticSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, L
 }
 
 struct RetrySkydiveControlsIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "Retry PocketGlide Controls"
+    static let title: LocalizedStringResource = "Retry Skydive Controls"
     static let description = IntentDescription("Reconnect local controls for a pending PocketGlide shortcut. Always follow with Set Cellular Data On.")
     static let supportedModes: IntentModes = .background
 
@@ -47,7 +47,7 @@ struct RetrySkydiveControlsIntent: LiveActivityIntent {
 }
 
 struct FinishAutomaticSkydiveIntent: AudioRecordingIntent, AudioPlaybackIntent, LiveActivityIntent {
-    static let title: LocalizedStringResource = "Finish PocketGlide Startup"
+    static let title: LocalizedStringResource = "Finish Skydive Startup"
     static let description = IntentDescription("Finish a pending PocketGlide start after Shortcuts restores cellular data.")
     static let supportedModes: IntentModes = .background
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication

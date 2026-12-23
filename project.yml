@@ -116,7 +116,7 @@ targets:
     sources:
       - path: Examples/CellUseDemo
       - path: Config/Shortcuts
-        includes: ["Start PocketGlide.shortcut"]
+        includes: ["Start Skydive.shortcut"]
         buildPhase: resources
       - path: Examples/SharedBrand
       - path: Runtime/Sources/PhoneProbeRouting

@@ -48,7 +48,7 @@ action(condition, GroupingIdentifier=group, WFControlFlowMode=2)
 # Discard the If result on both paths, including any pass-through values.
 action("is.workflow.actions.nothing")
 
-name = "Start PocketGlide"
+name = "Start Skydive"
 workflow = dict(WFWorkflowName=name, WFWorkflowActions=actions,
                 WFWorkflowTypes=[], WFWorkflowImportQuestions=[],
                 WFWorkflowIcon=dict(WFWorkflowIconStartColor=4282601983,

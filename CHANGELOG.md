@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 86
+# PocketGlide · Build 87
+
+Say **“Hey Siri, start Skydive”** or assign **Start Skydive** to the Action Button. The app is still PocketGlide. If you already installed **Start PocketGlide** for this app, rename it in Shortcuts.
+
+## Build 86
 
 Home and shortcut startup now use the same saved sharing approval. The Action Button can start after exporting the shortcut with Settings or a completed checklist still open. Use **Siri and Action Button** on the home screen to install a replacement shortcut.
 
