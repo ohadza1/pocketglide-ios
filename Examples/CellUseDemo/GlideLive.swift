@@ -266,6 +266,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         frameTime = .distantPast
         cursor = GlideCursor(width:cursor.width,height:cursor.height)
         if armed { shareAfter = Date().addingTimeInterval(0.25) }
+        if value && streaming { activity.verifyLatest(afterStall:true) }
     }
 
     func stop(_ reason: String = "Session ended.", _ end: GlideReport.End = .stopped) {
@@ -451,6 +452,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         pump = Task {
             var processed = Date.distantPast
             var pacing = ScreenPacing()
+            var awaitingRecovery = false
             for await _ in signals {
                 guard !Task.isCancelled else { return }
                 let frame = model.latestFrame
@@ -469,6 +471,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                          data.readyState == .open ? .phoneDisconnected : .channelClosed)
                     return
                 case .paused:
+                    if streaming { awaitingRecovery = true }
                     // A late frame must not erase the cursor between down and up.
                     if !model.inputReady || (frame != nil && frame?.metadata.orientation != .portrait) {
                         cancelContact()
@@ -479,6 +482,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                     frameTime = .distantPast
                 case .ready:
+                    if awaitingRecovery {
+                        awaitingRecovery = false
+                        activity.verifyLatest(afterStall:true)
+                    }
                     guard let f = frame, f.metadata.receivedAt > processed else { continue }
                     let stamp = f.metadata.receivedAt
                     let prior = model.previousFrameTime
@@ -557,10 +564,56 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         }
         diagnostics.receivedText()
         let sessionID = generation
+        activity.onVerification = { [weak self] matched,retried in
+            guard let self, generation == sessionID else { return }
+            diagnostics.checkedIsland(matched:matched,retried:retried)
+        }
         activity.update(.sharing,reply:replies.current,alert:leftApp || model.backgrounded) { [weak self] alerted in
             guard let self, generation == sessionID else { return }
             diagnostics.publishedText(alertRequested:alerted)
         }
+    }
+
+    private func screenEdit(_ body:[String:Any],model:ProbeModel) -> ScreenKeyboard.Action? {
+        if KeyboardInput.nextLayout(body) { return .cycle }
+        if body["type"] as? String == "computer.click", let frame = model.latestFrame,
+           valid(frame), let globe = ScreenKeyboard.read(frame.image)?.globe,
+           cursor.targetsGlobe(body,globe:globe) { return .cycle }
+        let letters = KeyboardInput.letters(body)
+        let erase = GlideCursor.requestsBackspace(body)
+        guard erase || letters != nil else { return nil }
+        // Hebrew must never reach the US-only HID encoder. Fail closed
+        // without a matching keyboard instead of entering Latin gibberish.
+        if let letters, KeyboardInput.layout(letters) == .hebrew { return .text(letters) }
+        guard let frame = model.latestFrame, valid(frame), ScreenKeyboard.read(frame.image) != nil else { return nil }
+        if let letters { return .text(letters) }
+        return .erase
+    }
+
+    private func editKeyboard(_ action:ScreenKeyboard.Action, model:ProbeModel, epoch:UUID) async throws {
+        guard let device else { throw ScreenKeyboard.Failure.unavailable }
+        func allowed() -> Bool {
+            transition == epoch && streaming && leftApp && model.backgrounded && !checking && !touching &&
+                model.inputReady && model.session?.id == device.id && model.latestFrame.map(valid) == true
+        }
+        try await ScreenKeyboard.perform(action,read:{
+            guard allowed(), let image = model.latestFrame?.image else { return nil }
+            return ScreenKeyboard.read(image)
+        },tap:{ point in
+            try Task.checkCancellation()
+            guard allowed(), let image = model.latestFrame?.image else { throw ScreenKeyboard.Failure.unavailable }
+            try await device.command(CellUseRuntime.nativeCommand(.tap(x:point.x,y:point.y),
+                width:image.width,height:image.height))
+            self.inputs += 1
+            self.lastAction = Date()
+            let earliest = self.lastAction.addingTimeInterval(0.18)
+            for _ in 0..<40 {
+                try await Task.sleep(for:.milliseconds(35))
+                guard allowed() else { throw ScreenKeyboard.Failure.unavailable }
+                if let next = model.latestFrame, next.metadata.receivedAt > earliest { return }
+            }
+            throw ScreenKeyboard.Failure.unavailable
+        })
     }
 
     private func receive(_ bytes: Data, _ model: ProbeModel, arrival: Double) async throws {
@@ -581,7 +634,9 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         default: return
         }
         var results = [[String:Any]]()
-        for item in event["updates"] as? [[String:Any]] ?? [] where item["op"] as? String == "ready" {
+        let updates = (event["updates"] as? [[String:Any]] ?? []).filter { $0["op"] as? String == "ready" }
+        var runLength = 0
+        for (index,item) in updates.enumerated() {
             try Task.checkCancellation()
             guard let id = item["command_id"] as? String, !id.isEmpty,
                   let body = item["command"] as? [String:Any] else { throw GlideError("Invalid command.") }
@@ -709,6 +764,13 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     shareAfter = lastAction.addingTimeInterval(0.35)
                     frameTime = .distantPast
                     cursor = GlideCursor(width:cursor.width,height:cursor.height)
+                } else if let edit = screenEdit(body,model:model) {
+                    issue = .inputUnavailable
+                    guard !checking, leftApp, model.backgrounded, !touching,
+                          Date().timeIntervalSince(frameTime) < 1.5 else { throw GlideError("Keyboard unavailable.") }
+                    typed = true
+                    issue = .deliveryFailed
+                    try await editKeyboard(edit,model:model,epoch:current)
                 } else if GlideCursor.requestsBackspace(body) {
                     issue = .inputUnavailable
                     guard !checking, leftApp, model.backgrounded, let device, model.inputReady,
@@ -734,7 +796,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     }
                     // The keyboard needs 300 ms to attach, then 50 ms per key.
                     // Avoid queuing an entire string during registration.
-                    var firstKey = true
+                    var firstKey = runLength == 0
                     try await PhoneInputDelivery.deliver(action,settleVertical:verticalScroll,
                                                          holdForAppSwitcher:switcher,contextIsValid:{
                         self.transition == current && self.streaming && self.leftApp && model.backgrounded && model.inputReady &&
@@ -752,7 +814,16 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 }
                 try Task.checkCancellation()
                 diagnostics.record(actionKind,inputs > before ? .accepted : .processed,since:began)
-                if (navigated || tapped || typed) && streaming {
+                // Keep a short run in the same batch together. Each press
+                // still goes through the fresh frame and context checks above.
+                if typed, let run = KeyboardInput.run(body), runLength + 1 < (run == .erase ? 4 : 32),
+                   index+1 < updates.count, let next = updates[index+1]["command"] as? [String:Any],
+                   let nextID = updates[index+1]["command_id"] as? String, !nextID.isEmpty,
+                   nextID != id, receipts[nextID] == nil, KeyboardInput.run(next) == run {
+                    if run == .erase { try await Task.sleep(for:.milliseconds(runLength == 0 ? 390 : 80)) }
+                    runLength += 1
+                } else if (navigated || tapped || typed) && streaming {
+                    runLength = 0
                     feedback.began(at:lastAction,vertical:verticalScroll,tap:tapped,typing:typed)
                     if navigated || typed { cursor = GlideCursor(width:cursor.width,height:cursor.height) }
                     // Wait for a post-input image before acknowledging a tap or lift. If
@@ -766,6 +837,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             } catch {
                 try Task.checkCancellation()
                 cancelContact()
+                if runLength > 0 || (typed && inputs > before) {
+                    feedback.began(at:lastAction,typing:true)
+                    runLength = 0
+                }
                 if let delivery = error as? PhoneInputDelivery.Failure {
                     switch delivery {
                     case .contextChanged: issue = .contextChanged

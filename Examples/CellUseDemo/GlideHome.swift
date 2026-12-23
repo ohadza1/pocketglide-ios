@@ -497,6 +497,9 @@ private struct RunDetails: View {
                         if let count = run.performance?.textReplies {
                             LabeledContent("Text replies received",value:String(count))
                             LabeledContent("Island updates sent",value:String(run.performance?.islandUpdates ?? 0))
+                            LabeledContent("Activity state checks passed",value:String(run.performance?.islandMatches ?? 0))
+                            LabeledContent("Silent retries",value:String(run.performance?.islandRepairs ?? 0))
+                            LabeledContent("Unconfirmed after retry",value:String(run.performance?.islandMisses ?? 0))
                             LabeledContent("Expansions requested",value:String(run.performance?.expansionRequests ?? 0))
                         }
                         LabeledContent("Audio interruptions",value:String(run.interruptions))

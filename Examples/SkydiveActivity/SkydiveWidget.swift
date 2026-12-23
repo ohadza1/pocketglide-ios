@@ -67,7 +67,10 @@ private struct Badge: View {
                     Image(systemName:"pause.fill").font(.caption2).foregroundStyle(.secondary)
                 }
             } minimal: {
-                Badge(size:22)
+                if let number = context.state.replyNumber {
+                    Text(verbatim:String(number)).font(.caption.monospacedDigit().bold())
+                        .foregroundStyle(.cyan).id(number).accessibilityLabel("Reply \(number)")
+                } else { Badge(size:22) }
             }
         }
     }

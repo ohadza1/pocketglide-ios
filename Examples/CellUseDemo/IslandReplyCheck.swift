@@ -9,9 +9,10 @@ import UIKit
     static func run() async {
         let app = UIApplication.shared
         let file = URL.cachesDirectory.appending(path:"island-check.json")
+        var confirmed = 0, retries = 0, misses = 0
         var published = 0, alerts = 0, matched = 0, background = 0
         func report(_ status:String) {
-            let stats:[String:Any] = ["status":status,"updates":published,"alerts":alerts,
+            let stats:[String:Any] = ["confirmed":confirmed,"retries":retries,"misses":misses,"status":status,"updates":published,"alerts":alerts,
                                       "matched":matched,"background":background]
             try? JSONSerialization.data(withJSONObject:stats).write(to:file,options:[.atomic,.completeFileProtection])
         }
@@ -29,6 +30,10 @@ import UIKit
             if lease != .invalid { app.endBackgroundTask(lease) }
         }
         report("running")
+        activity.onVerification = { matched, retried in
+            if matched { confirmed += 1 } else { misses += 1 }
+            if retried { retries += 1 }
+        }
         var history = ReplyHistory()
         func send(_ index:Int) {
             let label = index == 5 ? "Island test 4" : "Island test " + String(index)
@@ -51,13 +56,14 @@ import UIKit
             }
             return false
         }
-        for i in 1...9 {
+        for i in 1...10 {
+            if i == 6 { activity.simulateLostUpdate = true }
             send(i)
             guard await check(i) else { report("missed-\(i)"); return }
             report("running")
             try? await Task.sleep(for:.milliseconds(1400))
         }
-        for i in 10...50 { send(i) }
+        for i in 11...50 { send(i) }
         guard await check(50) else { report("missedBurst"); return }
         send(51)
         activity.update(.paused)
@@ -65,7 +71,7 @@ import UIKit
         let cleared = Activity<SkydiveAttributes>.activities.contains {
             $0.content.state.phase == .paused && $0.content.state.reply == nil
         }
-        report(cleared && alerts == published ? "passed" : "checkPauseOrAlert")
+        report(cleared && alerts == published && retries == 1 && misses == 0 && confirmed >= 9 ? "passed" : "checkPauseOrAlert")
     }
 }
 #endif

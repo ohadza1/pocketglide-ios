@@ -36,10 +36,13 @@ import Foundation
         d.receivedText()
         d.receivedText()
         d.publishedText(alertRequested:true)
+        d.checkedIsland(matched:true,retried:true)
+        d.checkedIsland(matched:false,retried:true)
         d.interruption()
         d.sharing(false)
         d.finish(.channelClosed)
         let r = GlideDiagnostics(directory:dir).load()!
+        precondition(r.performance?.islandMatches == 1 && r.performance?.islandRepairs == 2 && r.performance?.islandMisses == 1)
         precondition(r.performance?.textReplies == 2 && r.performance?.islandUpdates == 1 && r.performance?.expansionRequests == 1)
         precondition(r.phoneSetupMs == 1250 && (r.firstSoundMs ?? 0) >= 1250)
         precondition(r.performance?.audioPackets == 20 && r.performance?.videoPackets == 30 && r.performance?.signalDetected == true && r.performance?.audioSampleMs == 1250 && r.performance?.audioRestarts == 1)

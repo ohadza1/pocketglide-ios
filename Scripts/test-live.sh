@@ -164,6 +164,63 @@ try check(#"{"type":"computer.press","key":"space"}"#,.typeText(" "))
 try check(#"{"type":"computer.press","key":"a"}"#,.typeText("a"))
 precondition(GlideCursor.requestsBackspace(["type":"computer.press","key":"backspace"]))
 precondition(!GlideCursor.requestsBackspace(["type":"computer.press","key":"backspace","modifiers":["cmd"]]))
+let hebrew = ["type":"computer.text","text":"שלום עולם"]
+precondition(KeyboardInput.letters(hebrew) == "שלום עולם")
+precondition(KeyboardInput.layout("אבגדהוזחטיכלמנסעפצקרשתךםןףץ") == .hebrew)
+precondition(KeyboardInput.layout("test A") == .latin)
+precondition(KeyboardInput.layout("שלום 12") == nil)
+precondition(KeyboardInput.layout("English שלום") == nil && KeyboardInput.layout("a\n") == nil)
+precondition(KeyboardInput.layout(String(repeating:"א",count:33)) == nil)
+precondition(KeyboardInput.layout("א\u{200F}") == nil)
+rejected(hebrew) // never fall back to physical US keys
+let globeCursor = GlideCursor(width:720,height:1500)
+let globePoint = CGPoint(x:0.1,y:0.96)
+precondition(globeCursor.targetsGlobe(["type":"computer.click","x":72.0,"y":1445.0],globe:globePoint))
+precondition(!globeCursor.targetsGlobe(["type":"computer.click","x":360.0,"y":1445.0],globe:globePoint))
+precondition(!globeCursor.targetsGlobe(["type":"computer.click","x":72.0,"y":1445.0,"count":2],globe:globePoint))
+let cycle = ["type":"computer.text","text":"[[skydive:next_keyboard]]"]
+precondition(KeyboardInput.nextLayout(cycle) && !GlideCursor.permitsCommand(cycle,outsideApp:false))
+precondition(KeyboardInput.nextLayout(["type":"computer.hotkey","keys":["ctrl","space"]]))
+precondition(KeyboardInput.nextLayout(["type":"computer.press","key":"globe"]))
+precondition(KeyboardInput.nextLayout(["type":"computer.press","key":"space","modifiers":["control"]]))
+precondition(!KeyboardInput.nextLayout(["type":"computer.press","key":"space","modifiers":["cmd"]]))
+precondition(!KeyboardInput.nextLayout(["type":"computer.hotkey","keys":["ctrl","space","a"]]))
+precondition(!KeyboardInput.nextLayout(["type":"computer.text","text":"[[skydive:next_keyboard]]","modifiers":["cmd"]]))
+precondition(KeyboardInput.run(cycle) == nil)
+precondition(KeyboardInput.run(["type":"computer.press","key":"backspace"]) == .erase)
+precondition(KeyboardInput.run(["type":"computer.press","character":"ש"]) == .hebrew)
+precondition(KeyboardInput.run(["type":"computer.press","character":"a"]) == .latin)
+let latin = ScreenKeyboard(layout:.latin,globe:globePoint,scale:1,offset:117,aspect:1020,shifted:false)
+let he = ScreenKeyboard(layout:.hebrew,globe:globePoint,scale:1,offset:117,aspect:1020,shifted:false)
+let letters = Array("אבגדהוזחטיכלמנסעפצקרשתךםןףץ")
+let hits = letters.compactMap { he.key($0) }
+precondition(hits.count == 27 && hits.allSatisfy { $0.y > 0.60 && $0.y < 0.9 && $0 != he.delete })
+precondition(he.key("a") == nil && latin.key("ת") == nil)
+var board:ScreenKeyboard? = latin
+var touches = [CGPoint]()
+try await ScreenKeyboard.perform(.text("שלום"),read:{ board },tap:{ point in
+    touches.append(point)
+    if point == globePoint { board = he }
+})
+precondition(touches == [globePoint] + "שלום".compactMap { he.key($0) })
+touches = []
+do {
+    try await ScreenKeyboard.perform(.text("שלום"),read:{ board },tap:{ point in
+        touches.append(point)
+        board = nil
+    })
+    fatalError("Must stop on loss of layout")
+} catch ScreenKeyboard.Failure.unexpectedLayout {}
+precondition(touches.count == 1)
+do {
+    try await ScreenKeyboard.perform(.cycle,read:{ nil },tap:{ _ in fatalError("No keyboard") })
+    fatalError("Missing keyboard accepted")
+} catch ScreenKeyboard.Failure.unavailable {}
+do {
+    try await ScreenKeyboard.perform(.text("hello שלום"),read:{ latin },tap:{ _ in fatalError("Mixed layout") })
+    fatalError("Mixed layout accepted")
+} catch ScreenKeyboard.Failure.unsupported {}
+print("Hebrew text, script boundaries and controlled language switching passed")
 let fallback = ["type":"computer.text","text":"[[skydive:double_home]]"]
 precondition(GlideCursor.requestsDoubleHome(fallback))
 precondition(!GlideCursor.permitsCommand(fallback,outsideApp:false))
@@ -188,5 +245,5 @@ print("In-flight capture, page settling, queued gesture and fresh navigation che
 print("Touch delivery and account window checks passed")
 print("Command, handoff and listening screen checks passed")
 SWIFT
-swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin}.swift "$tmp/main.swift" -o "$tmp/check"
+swiftc -swift-version 6 -I "$tmp" -L "$tmp" -lCellUse -Xlinker -rpath -Xlinker "$tmp" Examples/CellUseDemo/{GlideAccount,AccountUsage,GlideCommands,BrowserLogin,ScreenKeyboard}.swift "$tmp/main.swift" -o "$tmp/check"
 "$tmp/check"

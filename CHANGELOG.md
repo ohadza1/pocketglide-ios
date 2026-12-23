@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 81
+# PocketGlide · Build 82
+
+English and Hebrew can now be entered via the visible keyboard. The client checks for the right key layout before typing and stops on a missing layout. Text-only replies now get a silent recovery attempt if ActivityKit retained an older state.
+
+## Build 81
 
 This independent release starts from Skydive for iOS 0.22.1. See [MODIFICATIONS.md](MODIFICATIONS.md) for the changes. The history below belongs to the upstream project.
 

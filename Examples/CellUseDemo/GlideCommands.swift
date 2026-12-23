@@ -31,6 +31,67 @@ enum SystemGesture: String, CaseIterable {
     }
 }
 
+// Only whole runs that can be entered on a single alphabetic keyboard.
+// Mixed scripts and non-printing controls are never partly translated.
+enum KeyboardInput {
+    enum Alphabet { case latin, hebrew }
+    static func layout(_ text:String) -> Alphabet? {
+        guard (1...32).contains(text.unicodeScalars.count), text.contains(where:{ $0 != " " }) else { return nil }
+        if text.unicodeScalars.allSatisfy({ (0x05d0...0x05ea).contains($0.value) || $0 == " " }) { return .hebrew }
+        if text.allSatisfy({ ($0.isASCII && $0.isLetter) || $0 == " " }) { return .latin }
+        return nil
+    }
+    static func letters(_ body:[String:Any]) -> String? {
+        guard GlideCursor.unmodified(body) else { return nil }
+        switch body["type"] as? String {
+        case "computer.press":
+            guard let key = (body["character"] ?? body["key"]) as? String, key.count == 1 else { return nil }
+            return layout(key) == nil ? nil : key
+        case "computer.text":
+            guard let text = body["text"] as? String, layout(text) != nil else { return nil }
+            return text
+        default: return nil
+        }
+    }
+
+    static func nextLayout(_ body:[String:Any]) -> Bool {
+        guard body["character"] == nil else { return false }
+        switch body["type"] as? String {
+        case "computer.text":
+            return GlideCursor.unmodified(body) && body["text"] as? String == "[[skydive:next_keyboard]]"
+        case "computer.press":
+            guard let key = (body["key"] as? String)?.lowercased() else { return false }
+            if key == "globe" || key == "next_keyboard" { return GlideCursor.unmodified(body) }
+            return key == "space" && control(body["modifiers"] as? [String])
+        case "computer.hotkey":
+            guard GlideCursor.unmodified(body) else { return false }
+            if let keys = body["keys"] as? [String] {
+                return body["name"] == nil && keys.count == 2 && keys[1].lowercased() == "space" &&
+                    control([keys[0]])
+            }
+            guard body["keys"] == nil else { return false }
+            return ["ctrl+space","control+space","next_keyboard"].contains((body["name"] as? String)?.lowercased() ?? "")
+        default: return false
+        }
+    }
+
+    private static func control(_ modifiers:[String]?) -> Bool {
+        guard let modifiers, modifiers.count == 1 else { return false }
+        return ["control","ctrl"].contains(modifiers[0].lowercased())
+    }
+
+    // Only adjacent, identical kinds of plain key presses may share one
+    // layout-settling wait. Never treat a switch or navigation as text.
+    enum Run { case erase, latin, hebrew }
+    static func run(_ body:[String:Any]) -> Run? {
+        guard body["type"] as? String == "computer.press", GlideCursor.unmodified(body) else { return nil }
+        if GlideCursor.requestsBackspace(body) { return .erase }
+        guard let raw = (body["character"] ?? body["key"]) as? String, raw.count == 1,
+              layout(raw) != nil else { return nil }
+        return raw.first?.isASCII == true ? .latin : .hebrew
+    }
+}
+
 struct GlideCursor {
     static func unmodified(_ command: [String:Any]) -> Bool {
         command["modifiers"] == nil || (command["modifiers"] as? [Any])?.isEmpty == true
@@ -119,6 +180,23 @@ struct GlideCursor {
         }
     }
 
+    // The globe can lie just below the ordinary touch limit. This
+    // exception requires both an observed keyboard and a hit on its globe.
+    func targetsGlobe(_ body:[String:Any], globe:CGPoint) -> Bool {
+        guard body["type"] as? String == "computer.click", Self.unmodified(body),
+              (body["button"] == nil || body["button"] as? String == "left"),
+              (body["count"] == nil || body["count"] as? Int == 1),
+              (body["clicks"] == nil || body["clicks"] as? Int == 1),
+              width > 0, height > 0 else { return false }
+        func absolute(_ value:Any?, _ old:Double?) -> Double? {
+            guard let value else { return old }
+            if let point = value as? [String:Any], point["relative"] == nil { return point["absolute"] as? Double }
+            return value as? Double
+        }
+        guard let a = absolute(body["x"],x), let b = absolute(body["y"],y) else { return false }
+        return hypot(a-globe.x*Double(width),b-globe.y*Double(height)) < Double(width)*0.05
+    }
+
     private func swipe(_ from: CGPoint, _ to: CGPoint) throws -> PhoneAction {
         let action = PhoneAction.swipe(fromX:from.x/Double(width),fromY:from.y/Double(height),
             toX:to.x/Double(width),toY:to.y/Double(height),duration:0.35)
@@ -193,15 +271,13 @@ struct GlideCursor {
         case "computer.press":
             guard let key = (command["character"] ?? command["key"]) as? String else { throw invalid }
             let value = key == "space" ? " " : key
-            guard value.count == 1,
-                  PhoneAction.typeText(value).inputValidationError == nil else { throw invalid }
+            guard value.count == 1, PhoneAction.typeText(value).inputValidationError == nil else { throw invalid }
             return .typeText(value)
         case "computer.text":
             guard let text = command["text"] as? String,
-                  !text.lowercased().contains("[[skydive:") else { throw invalid }
-            let action = PhoneAction.typeText(text)
-            guard action.inputValidationError == nil else { throw invalid }
-            return action
+                  !text.lowercased().contains("[[skydive:"),
+                  PhoneAction.typeText(text).inputValidationError == nil else { throw invalid }
+            return .typeText(text)
         case "computer.release":
             defer { dragStart = nil }
             guard let start = dragStart, let x, let y else { return nil }

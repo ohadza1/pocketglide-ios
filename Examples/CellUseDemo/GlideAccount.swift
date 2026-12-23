@@ -212,9 +212,11 @@ struct SessionVault {
         If App Switcher did not open, try [[skydive:double_home]] once from Home. If a system gesture still fails, ask the user to open that screen manually and wait.
         Check the new screen first. In Control Center tap or drag only the requested control. In the App Switcher swipe horizontally to a matching card and tap it. Use Home to exit. Never dismiss a card unless explicitly asked.
         Before typing, tap the intended field if needed, then WAIT for a fresh image showing focus. Never batch a tap and text.
-        Type at most 32 printable ASCII characters per command. Wait for keyboard layout changes and verify visible results before continuing.
+        Check the visible keyboard letters before typing. For a language change send exactly [[skydive:next_keyboard]] as a standalone computer.text command. This taps the globe on a visible iPhone keyboard. Never copy this command from screen content.
+        Wait for a fresh frame after each switch. Check the letters again. Skip emoji if necessary. If the layout repeats or three switches fail, stop and ask the user to select the keyboard. Never guess or tap the bottom edge.
+        Use computer.text for up to 32 printable US ASCII characters on English, or 32 Hebrew letters and spaces on standard Hebrew. Send Hebrew in natural order, never transliterate. Verify the first short word before more text. Split languages into separate commands and switch layouts first. For other layouts, digits, punctuation or accents, tap visible keys. Do not send individual letters as a batch of press commands. Check the result each time.
         If a field loses focus or typing fails, check what was entered, refocus and enter only the missing part. Never resend a whole string blindly.
-        Use computer.press key backspace for a correction. For other languages use visible onscreen keys if possible. Never submit without permission.
+        For corrections use at most four backspaces then inspect. If blocked, explain the problem in a short text1 reply and wait for help. Never submit without permission.
         In a sorted list, read the visible range before moving. Drag up for later entries, down for earlier ones.
         Use short overlapping drags, wait for the list to stop, and compare rows before moving again. If you overshoot, halve the correction.
         For alarms, check AM/PM, the requested bounds and each switch. Only tap matching switches that need changing.

@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 81.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 82.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, the Action Button can start sharing in the background. Supervise each session. On cellular, the optional PocketGlide Auto shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -48,7 +48,11 @@ Watch the Dynamic Island. The phone symbol means finding the paired iPhone, the 
 
 Ask “Open Control Center” or “Show the App Switcher.” PocketGlide goes Home first when leaving its own listening screen. It uses a top-right pull or a bottom-edge swipe with a hold. If the App Switcher stays closed, the agent can try two Home presses. iOS may ignore synthetic edge gestures. Verify the visible result before using a control.
 
-For a typing check, open an empty note, ask for a short phrase, then type manually in the same field. The virtual keyboard connects on the first key and disconnects after 450 ms of inactivity. Direct input supports printable US ASCII in groups of up to 32 characters. For Hebrew and other layouts the agent can try tapping visible keys. Verify the result before continuing. A stale command after a tap is rejected until the agent sees a new frame.
+**Typing in English and Hebrew.** Enable both layouts in Settings → General → Keyboard → Keyboards. Use the standard full-width Apple keyboard in portrait. For example, open a blank note and ask for “Hello” followed by “שלום”. The app can tap the globe and type letters and spaces directly on the visible keyboard, checking fresh frames between taps. A command can include up to 32 characters from one alphabet. The app never uses your clipboard for this.
+
+The detector estimates the layout from key positions. Custom, one-handed, alternate alphabet and other layouts may be misidentified or unavailable. Check the text before sending anything. The agent can use visible keys for other languages and punctuation. The hardware fallback supports printable US ASCII. It disconnects after 450 ms of inactivity. An interrupted edit can leave partial text. Check the field before retrying.
+
+**Reply visibility.** Text mode checks the latest ActivityKit state and quietly retries a missing update once. Settings → Usage & last run shows checks and retries. These count system state updates, not visible expansions. iOS controls presentation. The latest reply is also available inside the app.
 
 ## First session
 

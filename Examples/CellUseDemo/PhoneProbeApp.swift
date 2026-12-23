@@ -17,6 +17,14 @@ struct PhoneProbeApp: App {
         #endif
     }
     var body: some Scene {
-        WindowGroup { GlideHome() }
+        WindowGroup {
+            #if DEBUG
+            if CommandLine.arguments.contains("--check-keyboard82") {
+                KeyboardCheck()
+            } else { GlideHome() }
+            #else
+            GlideHome()
+            #endif
+        }
     }
 }

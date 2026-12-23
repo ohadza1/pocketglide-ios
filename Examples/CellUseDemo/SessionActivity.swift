@@ -15,6 +15,13 @@ import Foundation
         let published: ((Bool) -> Void)?
     }
     private var queued: Update?
+    private var latest: SkydiveAttributes.ContentState?
+    private var verification: Task<Void,Never>?
+    private var lastRepair: Int?
+    var onVerification: ((Bool,Bool) -> Void)?
+    #if DEBUG
+    var simulateLostUpdate = false
+    #endif
     private var replyNumber = 0
     private var nextAlert = ContinuousClock.now
     private var delay: Task<Void,Never>?
@@ -65,6 +72,8 @@ import Foundation
             replyNumber += 1
             state.replyNumber = replyNumber
         }
+        verification?.cancel()
+        latest = reply == nil ? nil : state
         // One update in flight, one newest value waiting. A burst of drawing
         // commands must not leave a backlog of old alerts after the next turn.
         queued = Update(state:state,alert:alert && reply != nil,published:published)
@@ -90,11 +99,50 @@ import Foundation
                 guard !hasReply || !voiceOnly() else { continue }
                 let notification = item.alert ? Self.replyAlert(item.state.replyNumber ?? 0) : nil
                 let content = ActivityContent(state:item.state,staleDate:nil,relevanceScore:hasReply ? 100 : 0)
+                // The local history can be correct even if the system keeps
+                // an older Live Activity. Verify independently of the sender.
+                if hasReply { verifyLatest() }
+                #if DEBUG
+                if hasReply && simulateLostUpdate { simulateLostUpdate = false }
+                else { await current.update(content,alertConfiguration:notification) }
+                #else
                 await current.update(content,alertConfiguration:notification)
+                #endif
                 guard !Task.isCancelled, self.current === current else { return }
                 if notification != nil { nextAlert = .now.advanced(by:.milliseconds(1250)) }
                 item.published?(notification != nil)
             }
+        }
+    }
+
+    // Recheck once after a control stall or a transition out of the app.
+    // A readback confirms ActivityKit state, not whether iOS expanded it.
+    func verifyLatest(afterStall:Bool = false) {
+        guard let current, let expected = latest, let number = expected.replyNumber,
+              !voiceOnly(), isActive else { return }
+        if afterStall && (queued != nil || verification != nil) { return }
+        verification?.cancel()
+        verification = Task { [weak self] in
+            do { try await Task.sleep(for:.milliseconds(700)) } catch { return }
+            guard let self, !Task.isCancelled, self.current === current,
+                  latest == expected, !voiceOnly(), isActive else { return }
+            defer { if !Task.isCancelled { verification = nil } }
+            func matches() -> Bool {
+                Activity<SkydiveAttributes>.activities.first { $0.id == current.id }?.content.state == expected
+            }
+            if matches() {
+                if !afterStall { onVerification?(true,false) }
+                return
+            }
+            guard lastRepair != number else { return }
+            lastRepair = number
+            // One quiet resend for a genuine mismatch. Never replay an
+            // expansion or revive a dismissed, paused or voice-only session.
+            await current.update(ActivityContent(state:expected,staleDate:nil,relevanceScore:100))
+            do { try await Task.sleep(for:.milliseconds(450)) } catch { return }
+            guard !Task.isCancelled, self.current === current, latest == expected,
+                  !voiceOnly(), isActive else { return }
+            onVerification?(matches(),true)
         }
     }
 
@@ -103,6 +151,10 @@ import Foundation
         watcher?.cancel(); watcher = nil
         self.current = nil
         queued = nil
+        latest = nil
+        verification?.cancel(); verification = nil
+        lastRepair = nil
+        onVerification = nil
         delay?.cancel(); delay = nil
         pending?.cancel(); pending = nil
         nextAlert = .now

@@ -2,6 +2,11 @@
 
 PocketGlide is an independent source distribution maintained by [ohadza1](https://github.com/ohadza1). The baseline is [JuanQuenga/skydive-ios version 0.22.1](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa), built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee). Upstream copyrights and notices remain in force. The release tree omits private history and personal signing files.
 
+## Build 82
+
+- Added guarded on-screen keyboard switching, English and Hebrew letter entry, short key runs, layout tests and a local developer test field.
+- Added ActivityKit state checks, a bounded silent resend and a reply number in the minimal presentation.
+
 ## Build 81
 
 - Added on-device speech, text-only replies, Live Activity presentation, audio monitoring and reply history.
@@ -65,9 +70,11 @@ PocketGlide is an independent source distribution maintained by [ohadza1](https:
 - `Examples/CellUseDemo/App.xcassets/PocketGlideApp.appiconset/Contents.json`
 - `Examples/CellUseDemo/App.xcassets/PocketGlideApp.appiconset/PocketGlide.png`
 - `Examples/CellUseDemo/IslandReplyCheck.swift`
+- `Examples/CellUseDemo/KeyboardCheck.swift`
 - `Examples/CellUseDemo/PhoneStartup.swift`
 - `Examples/CellUseDemo/PocketGlideHero.png`
 - `Examples/CellUseDemo/ReplySpeech.swift`
+- `Examples/CellUseDemo/ScreenKeyboard.swift`
 - `Examples/CellUseDemo/SkydiveRouteCheck.swift`
 - `Examples/CellUseDemo/SkydiveSession.swift`
 - `Examples/CellUseDemo/StartSkydiveIntent.swift`

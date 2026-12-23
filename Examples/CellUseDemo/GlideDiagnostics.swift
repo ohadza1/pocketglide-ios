@@ -44,6 +44,9 @@ struct GlideReport: Codable {
         var audioRestarts: Int?
         var textReplies: Int?
         var islandUpdates: Int?
+        var islandMatches: Int?
+        var islandRepairs: Int?
+        var islandMisses: Int?
         var expansionRequests: Int?
         var tapFrames: Int?
         var tapDelayMs: Int?
@@ -134,6 +137,13 @@ struct GlideReport: Codable {
         let alerts = report.performance?.expansionRequests ?? 0
         report.performance?.islandUpdates = updates + 1
         report.performance?.expansionRequests = alerts + (alertRequested ? 1 : 0)
+    }
+    func checkedIsland(matched:Bool,retried:Bool) {
+        var metrics = report.performance ?? .init()
+        if matched { metrics.islandMatches = (metrics.islandMatches ?? 0) + 1 }
+        else { metrics.islandMisses = (metrics.islandMisses ?? 0) + 1 }
+        if retried { metrics.islandRepairs = (metrics.islandRepairs ?? 0) + 1 }
+        report.performance = metrics
     }
     func firstSound() {
         if report.firstSoundMs == nil, let setup = report.phoneSetupMs {
