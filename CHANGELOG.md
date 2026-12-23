@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 85
+# PocketGlide · Build 86
+
+Home and shortcut startup now use the same saved sharing approval. The Action Button can start after exporting the shortcut with Settings or a completed checklist still open. Use **Siri and Action Button** on the home screen to install a replacement shortcut.
+
+## Build 85
 
 After pairing, tap **Set up permissions** below **Start session** to prepare for Siri and the Action Button without starting a live session. The checklist links to Settings if access is disabled.
 

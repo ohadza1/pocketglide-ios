@@ -39,6 +39,13 @@ import UIKit
     var checkingPhone = false
     var inSettings = false
     var inSetup = false
+    var reviewingPermissions = false
+    var usingSettingsTool = false
+
+    // Read the persisted value at the point of use, including a cold intent launch.
+    var canShare: Bool {
+        SessionPermissions.current().canShare(consent:UserDefaults.standard.bool(forKey:SessionPermissions.consentKey))
+    }
     var problem = ""
     private(set) var shortcutStarting = false
 
@@ -114,18 +121,25 @@ import UIKit
     func startShortcut(automation:ShortcutHandoff? = nil) async throws {
         try Task.checkCancellation()
         guard handoff === automation, !live.active, reconnect == nil, !shortcutStarting else { return }
-        guard !checkingPhone, !inSetup, !inSettings, !account.busy, !model.pairing else {
-            throw GlideError("Finish setup or close PocketGlide settings before starting.")
+        guard !checkingPhone, !usingSettingsTool else {
+            throw GlideError("Close the active phone or audio tool in PocketGlide, then try again.")
         }
+        guard !inSetup, !model.pairing else {
+            throw GlideError("Finish phone control setup and tap Done in PocketGlide.")
+        }
+        guard !account.busy else { throw GlideError("Finish signing in to PocketGlide.") }
         guard UIApplication.shared.isProtectedDataAvailable else { throw GlideError("Unlock your iPhone first.") }
         account.restoreIfNeeded()
         guard account.signedIn, UserDefaults.standard.bool(forKey:"glide.connectedOnce") else {
             throw GlideError("Open PocketGlide to sign in and set up phone control.")
         }
-        guard UserDefaults.standard.bool(forKey:"skydive.shareConsent.v2"),
-              AVAudioApplication.shared.recordPermission == .granted else {
+        guard canShare else {
             throw GlideError("Open PocketGlide and tap Set up permissions below Start session.")
         }
+        // Exporting a shortcut leaves Settings or the completed checklist behind.
+        // Close those idle sheets so Pause and Stop are available on return.
+        inSettings = false
+        reviewingPermissions = false
         problem = ""
         let tap = ProcessInfo.processInfo.systemUptime
         shortcutStarting = true
@@ -148,8 +162,7 @@ import UIKit
                 try await preparePhone(fromShortcut:true,automation:automation)
                 try Task.checkCancellation()
                 guard account.signedIn, UIApplication.shared.isProtectedDataAvailable,
-                      AVAudioApplication.shared.recordPermission == .granted,
-                      UserDefaults.standard.bool(forKey:"skydive.shareConsent.v2"),
+                      canShare,
                       live.activity.isActive else { throw CancellationError() }
                 live.activity.update(.connecting)
                 live.start(model,account,meter:meter,tappedAt:tap,fromShortcut:true)

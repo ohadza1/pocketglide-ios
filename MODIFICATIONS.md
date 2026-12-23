@@ -2,6 +2,10 @@
 
 PocketGlide is an independent source distribution maintained by [ohadza1](https://github.com/ohadza1). The baseline is [JuanQuenga/skydive-ios version 0.22.1](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa), built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee). Upstream copyrights and notices remain in force. The release tree omits private history and personal signing files.
 
+## Build 86
+
+- Unified sharing checks, removed the second consent dialog, separated idle sheets from active setup and added tests for shortcut starts after export. Added home-screen access to the signed shortcut.
+
 ## Build 85
 
 - Added a permission checklist after pairing. Users can grant microphone access, check Live Activities and approve sharing in future sessions before their first session. Updated shortcut errors and permission tests.

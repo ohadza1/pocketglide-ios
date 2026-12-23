@@ -7,7 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 sed -e '/^import UIKit/d' -e '/^import AVFoundation/d' -e 's/UserDefaults.standard/Defaults.shared/g' Examples/CellUseDemo/SkydiveSession.swift > "$tmp/Session.swift"
 sed -n -e '/^import Foundation/p' -e '/^@MainActor enum PhoneStartup/,$p' Examples/CellUseDemo/PhoneStartup.swift > "$tmp/startup.swift"
 # Exercise the same permission decisions as the home screen without triggering iOS prompts.
-sed '/^struct SessionPermissionSheet:/,$d; /^import /d' Examples/CellUseDemo/SessionPermissions.swift > "$tmp/Permissions.swift"
+sed '/^struct ShortcutExport:/,$d; /^import /d' Examples/CellUseDemo/SessionPermissions.swift > "$tmp/Permissions.swift"
 cat > "$tmp/test.swift" <<'SWIFT'
 import Foundation
 import AppIntents
@@ -119,13 +119,34 @@ enum SkydiveAttributes {
         for consent in [false,true] {
             precondition(pending.next(consent:consent) == .microphone)
             precondition(micBlocked.next(consent:consent) == .settings)
-            precondition(islandBlocked.next(consent:consent) == .settings)
+            precondition(islandBlocked.next(consent:consent) == (consent ? .settings : .sharing))
+            precondition(islandBlocked.canShare(consent:consent) == consent)
+            precondition(!micBlocked.canShare(consent:consent) && !pending.canShare(consent:consent))
         }
         Defaults.shared.consent=false
         precondition(SessionPermissions.current().next(consent:false) == .sharing)
+        s.reviewingPermissions=true
+        precondition(!s.canShare)
         await denied()
+        precondition(s.reviewingPermissions)
+        s.reviewingPermissions=false
         Defaults.shared.consent=true
         precondition(SessionPermissions.current().next(consent:true) == .ready)
+        precondition(s.canShare)
+        s.inSettings=true
+        s.usingSettingsTool=true
+        await denied()
+        s.usingSettingsTool=false
+        s.checkingPhone=true
+        await denied()
+        s.checkingPhone=false
+        s.inSettings=false
+        s.model.pairing=true
+        await denied()
+        s.model.pairing=false
+        s.account.busy=true
+        await denied()
+        s.account.busy=false
         s.inSetup=true
         await denied()
         s.inSetup=false
@@ -168,8 +189,15 @@ enum SkydiveAttributes {
             let result = try await StartAutomaticSkydiveIntent().perform()
             return result.value ?? nil
         }
+        // Exporting a shortcut leaves one of these sheets open in the background.
+        s.inSettings=true
         let started = try await automaticOutput()
-        precondition(started == nil && s.live.streaming)
+        precondition(started == nil && s.live.streaming && !s.inSettings)
+        s.live.stop()
+        s.reviewingPermissions=true
+        let fromChecklist = try await automaticOutput()
+        precondition(fromChecklist == nil && s.live.streaming && !s.reviewingPermissions)
+        print("Automatic start after shortcut export from Settings and completed checklist passed")
         let repeated = try await automaticOutput()
         precondition(repeated == nil)
         s.live.stop()

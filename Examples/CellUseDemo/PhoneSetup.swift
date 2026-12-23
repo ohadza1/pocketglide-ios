@@ -10,7 +10,7 @@ struct PhoneSetup: View {
     @Bindable var model: ProbeModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("glide.connectedOnce") private var returning = false
-    @AppStorage("skydive.shareConsent.v2") private var shareConsent = false
+    @AppStorage(SessionPermissions.consentKey) private var shareConsent = false
     @State private var stage: Stage = .welcome
     @State private var work: Task<Void,Never>?
     @State private var issue = ""

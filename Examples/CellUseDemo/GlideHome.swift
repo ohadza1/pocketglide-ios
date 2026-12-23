@@ -26,16 +26,12 @@ struct GlideHome: View {
     private var reconnect: Task<Void,Never>? { host.reconnect }
     private var canStart: Bool { returning || model.phoneReady }
     @State private var login: Task<Void,Never>?
-    @State private var settings = false
-    @State private var setup = false
     @State private var authorize = false
     @State private var page: ApprovalPage?
     @State private var usingCode = false
     @State private var copied = false
-    @AppStorage("skydive.shareConsent.v2") private var shareConsent = false
-    @State private var share = false
+    @AppStorage(SessionPermissions.consentKey) private var shareConsent = false
     @State private var permissions = SessionPermissions.current()
-    @State private var reviewingPermissions = false
     private var problem: String {
         get { host.problem }
         nonmutating set { host.problem = newValue }
@@ -85,10 +81,12 @@ struct GlideHome: View {
     private func requestStart() {
         guard reconnect == nil, !live.active, !account.busy else { return }
         if !account.signedIn { usingCode = false; authorize = true }
-        else if !canStart { setup = true }
-        else if permissions.microphone == .denied { reviewingPermissions = true }
-        else if shareConsent { startSession() }
-        else { share = true }
+        else if !canStart { host.inSetup = true }
+        else if host.canShare { startSession() }
+        else {
+            permissions = .current()
+            host.reviewingPermissions = true
+        }
     }
 
     private func startSession() {
@@ -117,7 +115,7 @@ struct GlideHome: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 switch error as? GlideReconnectError {
-                case .pairing, .choose: setup = true
+                case .pairing, .choose: host.inSetup = true
                 default: problem = (error as? GlideError)?.message ?? model.startFailure(error)
                 }
             }
@@ -131,7 +129,7 @@ struct GlideHome: View {
                 HStack(spacing:7) { Image("PocketGlideMark").resizable().frame(width:23,height:23); Text("PocketGlide") }.font(.title2.bold()).padding(.top,compact ? 16 : 26)
                     .frame(maxWidth:.infinity)
                     .overlay(alignment:.topTrailing) {
-                        Button { settings = true } label: {
+                        Button { host.inSettings = true } label: {
                             Image(systemName:"gearshape").font(.title3).padding(12)
                         }.accessibilityLabel("Settings")
                         .padding(.top,14).disabled(live.active || account.busy || reconnect != nil)
@@ -139,7 +137,7 @@ struct GlideHome: View {
                 Spacer(minLength:compact ? 12 : 30)
                 let d = min(live.replies.entries.isEmpty ? orbSize : 78,geo.size.width*0.46,geo.size.height*(compact ? 0.15 : 0.25))
                 SkydiveBloom(size:d,listening:live.streaming,
-                             visible:!setup && !settings && !reviewingPermissions && page == nil && !share && !authorize)
+                             visible:!host.inSetup && !host.inSettings && !host.reviewingPermissions && page == nil && !authorize)
                     .scaleEffect(reduceMotion ? 1 : (live.streaming ? 1.055 : (live.active || reconnect != nil ? 0.96 : 1)))
                     .animation(reduceMotion ? nil : .spring(duration:0.45,bounce:0.19),value:live.streaming)
                     .animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:live.active || reconnect != nil)
@@ -222,16 +220,18 @@ struct GlideHome: View {
                     Label("Sharing screen and microphone with OpenAI",systemImage:"dot.radiowaves.left.and.right")
                         .font(.footnote).foregroundStyle(ink.opacity(0.75)).padding(.top,18)
                 } else if !live.active && account.signedIn && canStart && reconnect == nil {
-                    if permissions.next(consent:shareConsent) == .ready {
-                        Text("Pause or stop anytime").font(.footnote).foregroundStyle(ink.opacity(0.67))
-                            .padding(.top,18)
-                    } else {
-                        Button { reviewingPermissions = true } label: {
-                            Text("Set up permissions").font(.subheadline.weight(.semibold))
-                                .foregroundStyle(blue).frame(minHeight:44).contentShape(Rectangle())
-                        }
-                        .padding(.top,4)
-                        .accessibilityHint("Prepare for Siri and the Action Button without starting a session.")
+                    let ready = permissions.next(consent:shareConsent) == .ready
+                    Button {
+                        permissions = .current()
+                        host.reviewingPermissions = true
+                    } label: {
+                        Text(ready ? "Siri and Action Button" : "Set up permissions")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(blue).frame(minHeight:44).contentShape(Rectangle())
+                    }
+                    .padding(.top,4)
+                    .accessibilityHint("Review permissions and install the shortcut without starting a session.")
+                    if !ready {
                         Text("Required for Siri and the Action Button")
                             .font(.footnote).foregroundStyle(ink.opacity(0.73))
                     }
@@ -255,22 +255,21 @@ struct GlideHome: View {
         #endif
         .sensoryFeedback(.impact(weight:.light,intensity:0.75),trigger:live.connected) { was, now in !was && now }
         .sensoryFeedback(.impact(weight:.medium,intensity:0.85),trigger:live.connected) { was, now in was && !now }
-        .onChange(of:settings) { _, value in
-            host.inSettings = value
-            if !value { permissions = .current() }
-        }
-        .onChange(of:setup || reviewingPermissions) { _, value in host.inSetup = value }
-        .sheet(isPresented:$reviewingPermissions) {
+        .sheet(isPresented:$host.reviewingPermissions) {
             SessionPermissionSheet(permissions:$permissions,consent:$shareConsent)
         }
         .onChange(of:live.active) { _, active in
             if !active { permissions = .current() }
         }
-        .sheet(isPresented:$settings) {
-            SkydiveSettings(model:model,account:account,diagnostics:live.diagnostics,checkingPhone:$host.checkingPhone)
+        .sheet(isPresented:$host.inSettings,onDismiss:{
+            host.usingSettingsTool = false
+            permissions = .current()
+        }) {
+            SkydiveSettings(model:model,account:account,diagnostics:live.diagnostics,
+                            checkingPhone:$host.checkingPhone,usingTool:$host.usingSettingsTool)
                 .onDisappear { if !account.signedIn { problem = "" } }
         }
-        .sheet(isPresented:$setup) {
+        .sheet(isPresented:$host.inSetup) {
             NavigationStack {
                 PhoneSetup(model:model)
             }
@@ -302,12 +301,6 @@ struct GlideHome: View {
         } message: {
             Text("Sign in on OpenAI’s page. You may see Codex access. This client is unofficial and saves your sign-in in this iPhone’s Keychain until you sign out. Your screen and microphone stay off during sign-in.")
         }
-        .alert("Share screen and microphone?",isPresented:$share) {
-            Button("Start listening") { shareConsent = true; startSession() }
-            Button("Cancel",role:.cancel) {}
-        } message: {
-            Text("Starting a session in the app, with Siri or with a shortcut shares your screen, visible notifications and microphone with OpenAI. Sharing continues when you return here until you tap Pause or Stop.")
-        }
         .onChange(of:phase,initial:true) { _, phase in
             // Siri and the Shortcuts overlay can briefly make a scene inactive.
             guard phase == .active || phase == .background else { return }
@@ -326,8 +319,10 @@ private struct SkydiveSettings: View {
     let account: GlideAccount
     let diagnostics: GlideDiagnostics
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("skydive.shareConsent.v2") private var consent = false
+    @AppStorage(SessionPermissions.consentKey) private var consent = false
     @Binding var checkingPhone: Bool
+    @Binding var usingTool: Bool
+    @State private var path = NavigationPath()
     @State private var screenCheck = ""
     @State private var confirmSignOut = false
 
@@ -345,22 +340,23 @@ private struct SkydiveSettings: View {
     }
     @State private var logoutError = false
     @State private var destination: Destination?
+    private enum Tool: Hashable { case replies, microphone }
     private enum Destination: String, Identifiable {
         case phone, usage
         var id: String { rawValue }
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path:$path) {
             Form {
                 Section {
                     Button { destination = .phone } label: {
                         Label("Phone control",systemImage:"iphone")
                     }
-                    NavigationLink { ReplySettings() } label: {
+                    NavigationLink(value:Tool.replies) {
                         Label("Voice & replies",systemImage:"speaker.wave.2")
                     }
-                    NavigationLink { MicrophoneCheck() } label: {
+                    NavigationLink(value:Tool.microphone) {
                         Label("Test microphone",systemImage:"mic")
                     }
                     Button { destination = .usage } label: {
@@ -368,15 +364,7 @@ private struct SkydiveSettings: View {
                     }
                 }
                 if let file = Bundle.main.url(forResource:"Start PocketGlide",withExtension:"shortcut") {
-                    Section {
-                        ShareLink(item:file) {
-                            Label("Save “Start PocketGlide”",systemImage:"square.and.arrow.up")
-                        }
-                    } header: {
-                        Text("Siri and Action Button")
-                    } footer: {
-                        Text("Rename an existing Skydive Auto or PocketGlide Auto shortcut to “Start PocketGlide”. For a new shortcut, save to Files, open it and tap Add Shortcut. Say “Hey Siri, start PocketGlide” or choose Start PocketGlide in Settings → Action Button → Shortcut. If controls fail on cellular, it briefly turns data off and back on. This interrupts Personal Hotspot. If interrupted, turn data back on manually.")
-                    }
+                    ShortcutExport(file:file)
                 }
                 Section {
                     Button { checkingPhone = true } label: {
@@ -413,6 +401,15 @@ private struct SkydiveSettings: View {
             .disabled(checkingPhone)
             .interactiveDismissDisabled(checkingPhone)
             .task(id:checkingPhone) { if checkingPhone { await runPhoneCheck() } }
+            .navigationDestination(for:Tool.self) { tool in
+                switch tool {
+                case .replies: ReplySettings()
+                case .microphone: MicrophoneCheck()
+                }
+            }
+            .onChange(of:!path.isEmpty || destination != nil || confirmSignOut,initial:true) { _, busy in
+                usingTool = busy
+            }
             .navigationTitle("Settings")
             .toolbar { Button("Done") { dismiss() }.disabled(checkingPhone) }
             .sheet(item:$destination) { item in

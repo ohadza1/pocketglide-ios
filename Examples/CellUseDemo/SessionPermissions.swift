@@ -5,6 +5,8 @@ import SwiftUI
 // Read iOS permissions again on return from Settings. Only sharing consent is
 // owned by PocketGlide. Granting microphone access alone cannot grant consent.
 struct SessionPermissions {
+    static let consentKey = "skydive.shareConsent.v2"
+
     enum Step { case microphone, settings, sharing, ready }
     let microphone: AVAudioApplication.recordPermission
     let liveActivities: Bool
@@ -14,10 +16,31 @@ struct SessionPermissions {
              liveActivities:ActivityAuthorizationInfo().areActivitiesEnabled)
     }
 
+    func canShare(consent:Bool) -> Bool {
+        consent && microphone == .granted
+    }
+
     func next(consent:Bool) -> Step {
         if microphone == .undetermined { return .microphone }
-        if microphone != .granted || !liveActivities { return .settings }
-        return consent ? .ready : .sharing
+        if microphone != .granted { return .settings }
+        if !consent { return .sharing }
+        return liveActivities ? .ready : .settings
+    }
+}
+
+struct ShortcutExport: View {
+    let file: URL
+
+    var body: some View {
+        Section {
+            ShareLink(item:file) {
+                Label("Save “Start PocketGlide”",systemImage:"square.and.arrow.up")
+            }
+        } header: {
+            Text("Install the shortcut")
+        } footer: {
+            Text("Save to Files, open the saved file and tap Add Shortcut. Choose Start PocketGlide in Settings → Action Button → Shortcut. You can also say “Hey Siri, start PocketGlide”. If you switched to a new installation, replace the old shortcut. Cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
+        }
     }
 }
 
@@ -47,6 +70,9 @@ struct SessionPermissionSheet: View {
                 } footer: {
                     Text("Setup doesn’t start a session. Live Activities show when PocketGlide is running.")
                 }
+                if step == .ready, let file = Bundle.main.url(forResource:"Start PocketGlide",withExtension:"shortcut") {
+                    ShortcutExport(file:file)
+                }
                 Section {
                     switch step {
                     case .microphone:
@@ -70,7 +96,7 @@ struct SessionPermissionSheet: View {
                     case .ready:
                         Label("Permissions ready",systemImage:"checkmark.circle.fill")
                             .foregroundStyle(.green).font(.headline)
-                        Text("You can now start a session. For Siri and the Action Button, use the Start PocketGlide shortcut.")
+                        Text("You can start a session now. If you already installed this shortcut, you’re done.")
                         Button("Done") { dismiss() }
                     }
                 }
