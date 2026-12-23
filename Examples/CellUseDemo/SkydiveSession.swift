@@ -9,6 +9,8 @@ import UIKit
     enum Step { case starting, needsOff, offline, needsOn, restored, ended }
     var step: Step = .starting
     var failure: Error?
+    var awaitingWorkflow = false
+    var stillCellularOnly: (@MainActor () -> Bool)?
     var deadline = ContinuousClock.now
 
     func pause(at boundary:Step) async throws {
@@ -16,7 +18,10 @@ import UIKit
         deadline = .now.advanced(by:.seconds(8))
         step = boundary
         while step == boundary {
-            guard ContinuousClock.now < deadline else { throw GlideError(PhoneStartup.restoreMessage) }
+            guard ContinuousClock.now < deadline else {
+                if awaitingWorkflow { throw GlideError("Open Shortcuts and run Start Skydive once, then try again.") }
+                throw GlideError(PhoneStartup.restoreMessage)
+            }
             try await Task.sleep(for:.milliseconds(30))
         }
         try Task.checkCancellation()
@@ -56,8 +61,46 @@ import UIKit
 
     enum StartResult { case complete, needsCellularRetry }
 
+    // The saved workflow already has the two Set Cellular Data actions. If
+    // Siri chose our app directly, ask that workflow to resume at the retry
+    // boundary only. A normal start never opens another app.
+    func startFromSiri(openWorkflow: @MainActor (ShortcutHandoff) async throws -> Void) async throws {
+        guard handoff == nil else { return }
+        guard try await startAutomatic() == .needsCellularRetry,
+              let flow = handoff, flow.step == .needsOff else { return }
+        flow.awaitingWorkflow = true
+        // Allow time for iOS to transition to Shortcuts before the first data action.
+        flow.deadline = .now.advanced(by:.seconds(15))
+        do {
+            try Task.checkCancellation()
+            try await openWorkflow(flow)
+        } catch {
+            if handoff === flow && flow.awaitingWorkflow {
+                flow.awaitingWorkflow = false
+                reconnect?.cancel()
+            }
+            throw error
+        }
+    }
+
+    func canOpenRecoveryWorkflow(_ flow: ShortcutHandoff) -> Bool {
+        guard handoff === flow, flow.awaitingWorkflow, flow.step == .needsOff else { return false }
+        return ContinuousClock.now < flow.deadline && live.activity.isActive &&
+            UIApplication.shared.isProtectedDataAvailable && account.signedIn && canShare &&
+            flow.stillCellularOnly?() == true && reconnect?.isCancelled == false
+    }
+
     func startAutomatic() async throws -> StartResult {
         try Task.checkCancellation()
+        if let flow = handoff, flow.awaitingWorkflow, flow.step == .needsOff {
+            guard canOpenRecoveryWorkflow(flow) else {
+                reconnect?.cancel()
+                throw GlideError("The connection changed. Try starting again.")
+            }
+            flow.awaitingWorkflow = false
+            flow.deadline = .now.advanced(by:.seconds(8))
+            return .needsCellularRetry
+        }
         guard handoff == nil, !live.active, reconnect == nil, !shortcutStarting else { return .complete }
         let flow = ShortcutHandoff()
         handoff = flow
@@ -75,7 +118,7 @@ import UIKit
     // Always return to Shortcuts so its next action can restore cellular data.
     // Keep all permission prompts and error presentation outside this step.
     func retryAutomatic() async {
-        guard let flow = handoff, flow.step == .needsOff else { return }
+        guard let flow = handoff, !flow.awaitingWorkflow, flow.step == .needsOff else { return }
         guard ContinuousClock.now < flow.deadline, UIApplication.shared.isProtectedDataAvailable,
               live.activity.isActive, !Task.isCancelled else { reconnect?.cancel(); return }
         flow.step = .offline

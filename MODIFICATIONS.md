@@ -2,6 +2,10 @@
 
 PocketGlide is an independent source distribution maintained by [ohadza1](https://github.com/ohadza1). The baseline is [JuanQuenga/skydive-ios version 0.22.1](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa), built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee). Upstream copyrights and notices remain in force. The release tree omits private history and personal signing files.
 
+## Build 89
+
+- Registered Skydive and Sky Dive as alternate Siri names. Added a background start action that can hand a pending cellular retry to the existing Start Skydive shortcut. Added tests for duplicate starts, cancellation, lock, permission loss and network changes.
+
 ## Build 88
 
 - Added a local file handoff to Shortcuts, retained Files as a fallback and linked to the shortcut editor for first-run approval. Added an app-qualified Siri phrase and documented setup and troubleshooting.

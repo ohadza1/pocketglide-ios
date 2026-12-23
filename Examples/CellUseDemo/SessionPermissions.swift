@@ -87,7 +87,7 @@ struct ShortcutExport: View {
         }
         Section {
             Text("“Hey Siri, start Skydive”").font(.headline)
-            Text("If Siri doesn’t understand, try “Start Skydive in PocketGlide”. This built-in command leaves cellular data unchanged.")
+            Text("Keep the shortcut named “Start Skydive” for automatic cellular recovery. If Siri misses the name, try “Start Skydive in PocketGlide”.")
                 .font(.subheadline)
         } header: {
             Text("3. Try Siri or the Action Button")

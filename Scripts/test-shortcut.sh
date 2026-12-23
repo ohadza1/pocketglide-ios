@@ -105,6 +105,7 @@ enum SkydiveAttributes {
 }
 @main struct Check {
     @MainActor static func main() async throws {
+        audioIntent(StartSkydiveByVoiceIntent.self)
         audioIntent(StartSkydiveIntent.self)
         audioIntent(StartAutomaticSkydiveIntent.self)
         audioIntent(FinishAutomaticSkydiveIntent.self)
@@ -204,6 +205,45 @@ enum SkydiveAttributes {
         s.model.refused=1
         do { _ = try await s.startAutomatic(); fatalError() } catch {}
         PhonePath.wifi=false
+        _ = try await StartSkydiveByVoiceIntent().perform()
+        precondition(s.live.streaming)
+        s.live.stop()
+        for scenario in ["retry","wifi","denied","locked","cancel"] {
+            s.model.hasSession=false
+            s.model.refused=1
+            let before = s.model.connections
+            var opens=0
+            do {
+                try await s.startFromSiri { flow in
+                    precondition(s.canOpenRecoveryWorkflow(flow))
+                    precondition(!s.canOpenRecoveryWorkflow(ShortcutHandoff()))
+                    opens += 1
+                    try await s.startFromSiri { _ in fatalError("Opened a second copy") }
+                    if scenario == "cancel" { throw CancellationError() }
+                }
+                if scenario == "wifi" { PhonePath.latest?.hasWiFi=true }
+                if scenario == "denied" { Defaults.shared.consent=false }
+                if scenario == "locked" { UIApplication.shared.isProtectedDataAvailable=false }
+                let response = try await automaticOutput()
+                precondition(scenario == "retry" && response == "Retry")
+                precondition(s.model.connections == before + 1)
+                let duplicate = try await automaticOutput()
+                precondition(duplicate == nil)
+                PhonePath.latest?.hasCellular=false
+                _ = await RetrySkydiveControlsIntent().perform()
+                PhonePath.latest?.hasCellular=true
+                _ = try await FinishAutomaticSkydiveIntent().perform()
+                precondition(s.live.streaming)
+                s.live.stop()
+            } catch {
+                precondition(scenario != "retry" && !s.live.active)
+            }
+            Defaults.shared.consent=true
+            UIApplication.shared.isProtectedDataAvailable=true
+            while s.shortcutStarting { await Task.yield() }
+            precondition(opens == 1 && !s.live.activity.isActive)
+        }
+        print("Siri background start, one cellular handoff, Wi-Fi change, permission loss, lock and cancellation passed")
         for test in ["success","failed","cancelled","revoked","locked","early","expired"] {
             s.model.hasSession=false
             s.model.refused = test == "failed" ? 2 : 1
@@ -331,10 +371,13 @@ intent = (demo / "StartSkydiveIntent.swift").read_text()
 assert f'"{name}"' not in intent
 strings = (demo / "en.lproj/AppShortcuts.strings").read_text()
 for source, token in [(intent, r"\(.applicationName)"), (strings, "${applicationName}")]:
-    assert f'"Start {token}"' not in source
+    assert f'"Start {token}"' in source
     assert f'"Start {token} manually"' in source
     assert f'"Start Skydive in {token}"' in source
 
+aliases = plistlib.loads(Path("Config/Info.plist").read_bytes())["INAlternativeAppNames"]
+assert {"Skydive","Sky Dive"} <= {alias["INAlternativeAppName"] for alias in aliases}
+assert "StartSkydiveByVoiceIntent()" in intent and "shortcuts://run-shortcut?name=Start%20Skydive" in intent
 actions = workflow["WFWorkflowActions"]
 for idx in [0, 3, 5]:
     desc = actions[idx]["WFWorkflowActionParameters"]["AppIntentDescriptor"]

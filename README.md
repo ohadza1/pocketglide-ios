@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 88.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 89.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, Siri and the Action Button can start sharing in the background. Supervise each session. On cellular, the Start Skydive shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -38,15 +38,15 @@ For an offline Debug check, launch with `--check-skydive-voice`. The app renders
 2. **Add the shortcut.** Tap **Siri and Action Button → Add “Start Skydive”**. Review the actions in Shortcuts and tap **Add Shortcut**. If the preview doesn't appear, choose **Save to Files instead**, save the file, then open it in Files. Skip this step if **Start Skydive** already targets this installation.
 3. **Run once and approve access.** Unlock the iPhone and keep sensitive content off screen. In PocketGlide, tap **Open shortcut editor**, then tap **Play**. You can also tap the **Start Skydive** tile in Shortcuts. Review each request and allow the PocketGlide action if you agree. If offered, **Always Allow** remembers that decision and **Allow Once** may prompt again. Wording varies with iOS and the actions reached. See [Apple’s shortcut privacy guide](https://support.apple.com/guide/shortcuts/apd961a4fc65/ios).
 4. **Stop the test session.** That first run starts real screen and microphone sharing with OpenAI and enables phone control. Tap the Live Activity to return to PocketGlide, then tap **Stop session**. An already running session ignores a second start.
-5. **Use either trigger.** Say **“Hey Siri, start Skydive”** on the iPhone. For the button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select the saved **Start Skydive** shortcut. Press and hold the button. Both triggers use the same automatic recovery workflow.
+5. **Use either trigger.** Say **“Hey Siri, start Skydive”** on the iPhone. For the button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select the saved **Start Skydive** shortcut. Press and hold the button. Leave the saved shortcut named **Start Skydive** so both triggers can use it for cellular recovery.
 
 **Seeing a colored card in another language?** On iOS 27, Shortcuts can show an Apple Intelligence summary that translates “Skydive” literally. Tap **Edit** to inspect the actual actions. The first action should be **Start Skydive Automatically** from PocketGlide. To skip the generated summary for all shortcuts, choose [Settings → Apps → Shortcuts → Open Shortcuts To → Editor](https://matthewcassinelli.com/ios-27-open-shortcuts-to-editor-instead-of-describe-a-shortcut/) if available.
 
 ### If Siri says “I don’t understand”
 
 - **Try the tile first.** If it fails, resolve any remaining permissions or setup errors in Shortcuts and PocketGlide. If you denied access, review the shortcut’s **Details → Privacy** settings and run it again.
-- **Check the name.** [Siri uses the saved shortcut name](https://support.apple.com/guide/shortcuts/apd07c25bb38/ios). Check for a duplicate such as **Start Skydive 2**. Try **“Hey Siri, run the shortcut Start Skydive”**. If Siri hears a different word, [rename the shortcut](https://support.apple.com/guide/shortcuts/apdd57094696/ios) to a distinctive phrase and say that exact name. Check the Action Button assignment after renaming.
-- **Try the built-in command.** Say **“Hey Siri, start Skydive in PocketGlide”** or **“Hey Siri, start PocketGlide manually”**. These start PocketGlide directly after app setup. They can retry the VPN but leave cellular data unchanged.
+- **Check the name.** [Siri uses the saved shortcut name](https://support.apple.com/guide/shortcuts/apd07c25bb38/ios). Check for a duplicate such as **Start Skydive 2**. Try **“Hey Siri, run the shortcut Start Skydive”**. PocketGlide registers both **Skydive** and **Sky Dive** with Siri. After updating, open PocketGlide once to refresh its shortcuts.
+- **Try the built-in command.** Say **“Hey Siri, start Skydive in PocketGlide”** to request the same recovery through the app. To retry the VPN while leaving cellular data unchanged, say **“Hey Siri, start PocketGlide manually”**.
 
 ### Installing and upgrading
 
@@ -56,6 +56,8 @@ For an offline Debug check, launch with `--check-skydive-voice`. The app renders
 ### Connection recovery
 
 On Wi-Fi or cellular, if the local tunnel drops or route verification fails during startup, PocketGlide restarts its saved VPN once and checks the paired phone again. Only on cellular alone, if the phone’s local service still refuses the connection through the restored VPN, can the shortcut cycle cellular data. Wi-Fi stays on throughout.
+
+Siri may choose the saved shortcut or PocketGlide’s built-in start action. Both normally start in the background. If the built-in action needs a cellular reset, iOS may ask to continue or briefly show PocketGlide and Shortcuts. The saved **Start Skydive** shortcut must be installed and approved for that step. It resumes the pending start after checking the network and permissions again.
 
 The workflow runs **Start Skydive Automatically**. Successful and duplicate starts return no text. The final **Nothing** action discards the conditional result on both paths. Only when its output equals `Retry` does it run **Set Cellular Data Off → Retry Skydive Controls → Set Cellular Data On → Finish Skydive Startup**. This interrupts Personal Hotspot. If Shortcuts stops midway, restore data manually. The retry action returns even on a local failure so Shortcuts can restore data before reporting an error. The handoff is in memory and expires between actions. Starting the app again cannot resume an abandoned call.
 

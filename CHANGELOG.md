@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 88
+# PocketGlide · Build 89
+
+“Hey Siri, start Skydive” can now reach PocketGlide directly, including when Siri hears “Sky Dive”. Keep the saved Start Skydive shortcut installed for automatic cellular recovery.
+
+## Build 88
 
 Open the signed shortcut directly from PocketGlide. The setup screen explains how to approve the first run. If Siri misses the saved shortcut name, try “Start Skydive in PocketGlide” for a direct start with manual cellular recovery.
 

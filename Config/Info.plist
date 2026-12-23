@@ -4,12 +4,20 @@
 <plist version="1.0"><dict>
   <key>CFBundleDevelopmentRegion</key><string>$(DEVELOPMENT_LANGUAGE)</string>
   <key>CFBundleDisplayName</key><string>PocketGlide</string>
+  <key>INAlternativeAppNames</key>
+  <array>
+    <dict>
+      <key>INAlternativeAppName</key><string>Skydive</string>
+      <key>INAlternativeAppNamePronunciationHint</key><string>sky dive</string>
+    </dict>
+    <dict><key>INAlternativeAppName</key><string>Sky Dive</string></dict>
+  </array>
   <key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
   <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
   <key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>0.22.1</string>
-  <key>CFBundleVersion</key><string>88</string>
+  <key>CFBundleVersion</key><string>89</string>
   <key>UIBackgroundModes</key><array><string>audio</string><string>processing</string></array>
   <key>BGTaskSchedulerPermittedIdentifiers</key><array><string>$(PRODUCT_BUNDLE_IDENTIFIER).probe.*</string></array>
   <key>NSMicrophoneUsageDescription</key><string>Share your voice with OpenAI during a live session.</string>

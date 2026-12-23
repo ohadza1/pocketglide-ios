@@ -76,7 +76,9 @@ import NetworkExtension
         // Shortcuts owns the two system settings actions. Explicitly wait
         // for its next intent before each step, even if the route changes.
         progress(automation == nil ? .dataOff : .automaticRetry)
+        automation?.stillCellularOnly = { path.hasCellular == true && path.hasWiFi == false }
         try await automation?.pause(at:.needsOff)
+        automation?.stillCellularOnly = nil
         let deadline = ContinuousClock.now.advanced(by:.seconds(automation == nil ? 15 : 3))
         while cellularOnly() {
             guard ContinuousClock.now < deadline else {
