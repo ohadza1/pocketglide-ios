@@ -119,10 +119,12 @@ import UIKit
         }
         guard UIApplication.shared.isProtectedDataAvailable else { throw GlideError("Unlock your iPhone first.") }
         account.restoreIfNeeded()
-        guard account.signedIn, UserDefaults.standard.bool(forKey:"glide.connectedOnce"),
-              UserDefaults.standard.bool(forKey:"skydive.shareConsent.v2"),
+        guard account.signedIn, UserDefaults.standard.bool(forKey:"glide.connectedOnce") else {
+            throw GlideError("Open PocketGlide to sign in and set up phone control.")
+        }
+        guard UserDefaults.standard.bool(forKey:"skydive.shareConsent.v2"),
               AVAudioApplication.shared.recordPermission == .granted else {
-            throw GlideError("Open PocketGlide and start once to complete setup and sharing permissions.")
+            throw GlideError("Open PocketGlide and tap Set up permissions below Start session.")
         }
         problem = ""
         let tap = ProcessInfo.processInfo.systemUptime
@@ -132,7 +134,7 @@ import UIKit
             self?.reconnect?.cancel()
             self?.live.stop()
         }) else {
-            throw GlideError("Couldn’t show recording status. Check Live Activities in PocketGlide settings.")
+            throw GlideError("Couldn’t show recording status. Check Live Activities in iPhone Settings for PocketGlide.")
         }
         // A cold background launch has no SwiftUI scene to report its phase.
         let visible = UIApplication.shared.connectedScenes.contains {

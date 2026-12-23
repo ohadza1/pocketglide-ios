@@ -6,9 +6,12 @@ trap 'rm -rf "$tmp"' EXIT
 # Run the actual shortcut and shared host without opening the mic or a network session.
 sed -e '/^import UIKit/d' -e '/^import AVFoundation/d' -e 's/UserDefaults.standard/Defaults.shared/g' Examples/CellUseDemo/SkydiveSession.swift > "$tmp/Session.swift"
 sed -n -e '/^import Foundation/p' -e '/^@MainActor enum PhoneStartup/,$p' Examples/CellUseDemo/PhoneStartup.swift > "$tmp/startup.swift"
+# Exercise the same permission decisions as the home screen without triggering iOS prompts.
+sed '/^struct SessionPermissionSheet:/,$d; /^import /d' Examples/CellUseDemo/SessionPermissions.swift > "$tmp/Permissions.swift"
 cat > "$tmp/test.swift" <<'SWIFT'
 import Foundation
 import AppIntents
+struct ActivityAuthorizationInfo { var areActivitiesEnabled:Bool { true } }
 func audioIntent<T: AudioRecordingIntent & AudioPlaybackIntent>(_ intent: T.Type) {}
 struct GlideError: Error { let message:String; init(_ s:String) { message=s } }
 @MainActor final class UIApplication {
@@ -20,8 +23,8 @@ struct GlideError: Error { let message:String; init(_ s:String) { message=s } }
 }
 @MainActor final class AVAudioApplication {
     static let shared = AVAudioApplication()
-    enum Permission { case denied, granted }
-    var recordPermission = Permission.granted
+    enum recordPermission { case undetermined, denied, granted }
+    var recordPermission: recordPermission = .granted
 }
 @MainActor final class Defaults {
     static let shared = Defaults()
@@ -110,9 +113,26 @@ enum SkydiveAttributes {
             do { try await s.startShortcut(); fatalError("Unexpected start") } catch {}
             precondition(s.reconnect == nil && !s.live.active && !s.live.activity.isActive)
         }
+        let pending = SessionPermissions(microphone:.undetermined,liveActivities:true)
+        let micBlocked = SessionPermissions(microphone:.denied,liveActivities:true)
+        let islandBlocked = SessionPermissions(microphone:.granted,liveActivities:false)
+        for consent in [false,true] {
+            precondition(pending.next(consent:consent) == .microphone)
+            precondition(micBlocked.next(consent:consent) == .settings)
+            precondition(islandBlocked.next(consent:consent) == .settings)
+        }
         Defaults.shared.consent=false
+        precondition(SessionPermissions.current().next(consent:false) == .sharing)
         await denied()
         Defaults.shared.consent=true
+        precondition(SessionPermissions.current().next(consent:true) == .ready)
+        s.inSetup=true
+        await denied()
+        s.inSetup=false
+        AVAudioApplication.shared.recordPermission = .undetermined
+        await denied()
+        AVAudioApplication.shared.recordPermission = .granted
+        print("Permission setup, denied access, consent, dismissal and settings recovery passed")
         UIApplication.shared.isProtectedDataAvailable=false
         await denied()
         UIApplication.shared.isProtectedDataAvailable=true
@@ -247,7 +267,7 @@ enum SkydiveAttributes {
     }
 }
 SWIFT
-swiftc -swift-version 6 -parse-as-library Examples/CellUseDemo/StartSkydiveIntent.swift "$tmp/Session.swift" "$tmp/startup.swift" "$tmp/test.swift" -o "$tmp/check"
+swiftc -swift-version 6 -parse-as-library Examples/CellUseDemo/StartSkydiveIntent.swift "$tmp/Permissions.swift" "$tmp/Session.swift" "$tmp/startup.swift" "$tmp/test.swift" -o "$tmp/check"
 "$tmp/check"
 
 # Generate the actual workflow with a dummy identity. Never sign it or change network settings.

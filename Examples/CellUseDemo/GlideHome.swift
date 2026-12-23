@@ -34,6 +34,8 @@ struct GlideHome: View {
     @State private var copied = false
     @AppStorage("skydive.shareConsent.v2") private var shareConsent = false
     @State private var share = false
+    @State private var permissions = SessionPermissions.current()
+    @State private var reviewingPermissions = false
     private var problem: String {
         get { host.problem }
         nonmutating set { host.problem = newValue }
@@ -84,6 +86,7 @@ struct GlideHome: View {
         guard reconnect == nil, !live.active, !account.busy else { return }
         if !account.signedIn { usingCode = false; authorize = true }
         else if !canStart { setup = true }
+        else if permissions.microphone == .denied { reviewingPermissions = true }
         else if shareConsent { startSession() }
         else { share = true }
     }
@@ -136,7 +139,7 @@ struct GlideHome: View {
                 Spacer(minLength:compact ? 12 : 30)
                 let d = min(live.replies.entries.isEmpty ? orbSize : 78,geo.size.width*0.46,geo.size.height*(compact ? 0.15 : 0.25))
                 SkydiveBloom(size:d,listening:live.streaming,
-                             visible:!setup && !settings && page == nil && !share && !authorize)
+                             visible:!setup && !settings && !reviewingPermissions && page == nil && !share && !authorize)
                     .scaleEffect(reduceMotion ? 1 : (live.streaming ? 1.055 : (live.active || reconnect != nil ? 0.96 : 1)))
                     .animation(reduceMotion ? nil : .spring(duration:0.45,bounce:0.19),value:live.streaming)
                     .animation(reduceMotion ? nil : .easeInOut(duration:0.22),value:live.active || reconnect != nil)
@@ -219,12 +222,24 @@ struct GlideHome: View {
                     Label("Sharing screen and microphone with OpenAI",systemImage:"dot.radiowaves.left.and.right")
                         .font(.footnote).foregroundStyle(ink.opacity(0.75)).padding(.top,18)
                 } else if !live.active && account.signedIn && canStart && reconnect == nil {
-                    Text("Pause or stop anytime").font(.footnote).foregroundStyle(ink.opacity(0.67))
-                        .padding(.top,18)
+                    if permissions.next(consent:shareConsent) == .ready {
+                        Text("Pause or stop anytime").font(.footnote).foregroundStyle(ink.opacity(0.67))
+                            .padding(.top,18)
+                    } else {
+                        Button { reviewingPermissions = true } label: {
+                            Text("Set up permissions").font(.subheadline.weight(.semibold))
+                                .foregroundStyle(blue).frame(minHeight:44).contentShape(Rectangle())
+                        }
+                        .padding(.top,4)
+                        .accessibilityHint("Prepare for Siri and the Action Button without starting a session.")
+                        Text("Required for Siri and the Action Button")
+                            .font(.footnote).foregroundStyle(ink.opacity(0.73))
+                    }
                 }
                 Color.clear.frame(height:compact ? 12 : 30).accessibilityHidden(true)
             }.padding(.horizontal,24)
-            if compact || textSize.isAccessibilitySize || !live.replies.entries.isEmpty {
+            if compact || textSize.isAccessibilitySize || !live.replies.entries.isEmpty ||
+                (canStart && account.signedIn && !live.active && permissions.next(consent:shareConsent) != .ready) {
                 ScrollView { content.frame(minHeight:geo.size.height) }
                     .scrollBounceBehavior(.basedOnSize)
             } else {
@@ -240,8 +255,17 @@ struct GlideHome: View {
         #endif
         .sensoryFeedback(.impact(weight:.light,intensity:0.75),trigger:live.connected) { was, now in !was && now }
         .sensoryFeedback(.impact(weight:.medium,intensity:0.85),trigger:live.connected) { was, now in was && !now }
-        .onChange(of:settings) { _, value in host.inSettings = value }
-        .onChange(of:setup) { _, value in host.inSetup = value }
+        .onChange(of:settings) { _, value in
+            host.inSettings = value
+            if !value { permissions = .current() }
+        }
+        .onChange(of:setup || reviewingPermissions) { _, value in host.inSetup = value }
+        .sheet(isPresented:$reviewingPermissions) {
+            SessionPermissionSheet(permissions:$permissions,consent:$shareConsent)
+        }
+        .onChange(of:live.active) { _, active in
+            if !active { permissions = .current() }
+        }
         .sheet(isPresented:$settings) {
             SkydiveSettings(model:model,account:account,diagnostics:live.diagnostics,checkingPhone:$host.checkingPhone)
                 .onDisappear { if !account.signedIn { problem = "" } }
@@ -288,7 +312,10 @@ struct GlideHome: View {
             // Siri and the Shortcuts overlay can briefly make a scene inactive.
             guard phase == .active || phase == .background else { return }
             if phase == .background && !host.shortcutStarting { reconnect?.cancel() }
-            if phase == .active { account.restoreIfNeeded() }
+            if phase == .active {
+                account.restoreIfNeeded()
+                permissions = .current()
+            }
             host.setBackground(phase == .background)
         }
     }

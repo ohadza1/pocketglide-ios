@@ -10,6 +10,7 @@ struct PhoneSetup: View {
     @Bindable var model: ProbeModel
     @Environment(\.dismiss) private var dismiss
     @AppStorage("glide.connectedOnce") private var returning = false
+    @AppStorage("skydive.shareConsent.v2") private var shareConsent = false
     @State private var stage: Stage = .welcome
     @State private var work: Task<Void,Never>?
     @State private var issue = ""
@@ -37,7 +38,7 @@ struct PhoneSetup: View {
         case .pairing: model.pairingCode != nil ? "Your pairing code" : "Preparing your code"
         case .choose: "Which iPhone is this?"
         case .finding: "Checking your iPhone"
-        case .ready: "You’re all set"
+        case .ready: "Phone control is ready"
         case .failed: "Let’s try again"
         }
     }
@@ -50,7 +51,11 @@ struct PhoneSetup: View {
             return model.pairingCode == nil ? "Stay here until your six-digit code appears." : "Remember these digits before you switch to Settings. Only enter them on this iPhone."
         case .choose: return "Choose only the iPhone you’re holding."
         case .finding: return "Hold your phone upright. PocketGlide is checking the screen and touch controls."
-        case .ready: return "Your iPhone is connected. Screen sharing with OpenAI starts only when you start a live session."
+        case .ready:
+            if SessionPermissions.current().next(consent:shareConsent) != .ready {
+                return "Tap Done, then Set up permissions below Start session. You can prepare for Siri and the Action Button without starting a session."
+            }
+            return "Your iPhone is connected. Screen sharing with OpenAI starts only when you start a live session."
         case .failed: return issue
         }
     }

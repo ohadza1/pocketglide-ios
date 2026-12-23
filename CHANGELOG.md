@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 84
+# PocketGlide · Build 85
+
+After pairing, tap **Set up permissions** below **Start session** to prepare for Siri and the Action Button without starting a live session. The checklist links to Settings if access is disabled.
+
+## Build 84
 
 Siri and the Action Button now share the “Start PocketGlide” shortcut and its cellular recovery steps. Rename your existing Auto shortcut in place. The built-in manual command is “Start PocketGlide manually”.
 

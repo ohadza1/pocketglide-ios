@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 84.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 85.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, Siri and the Action Button can start sharing in the background. Supervise each session. On cellular, the Start PocketGlide shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -32,7 +32,7 @@ For an offline Debug check, launch with `--check-skydive-voice`. The app renders
 
 ## Start with Siri or the Action button
 
-Say **“Hey Siri, start PocketGlide”** or hold the Action Button. Both use one shortcut named **Start PocketGlide** on your iPhone. Complete sign-in, pairing and sharing consent first.
+Say **“Hey Siri, start PocketGlide”** or hold the Action Button. Both use one shortcut named **Start PocketGlide** on your iPhone. After sign-in and pairing, tap **Set up permissions** below **Start session**. You can complete setup without starting a session.
 
 - **Upgrading** — Keep the same team and bundle ID and install over the existing app. In Shortcuts, rename **Skydive Auto** or **PocketGlide Auto** to **Start PocketGlide** in place. Keep the existing Action Button assignment.
 - **First install** — After configuring the signing team and bundle ID, run `python3 Scripts/make-skydive-shortcut.py` and then `xcodegen generate` before building. In PocketGlide settings, save **Start PocketGlide** to Files, open the file and tap **Add Shortcut**. In **Settings → Action Button → Shortcut → Choose a Shortcut**, select that saved shortcut.
@@ -42,7 +42,7 @@ On Wi-Fi or cellular, if the local tunnel drops or route verification fails duri
 
 The workflow runs **Start PocketGlide Automatically**. Successful and duplicate starts return no text. The final **Nothing** action discards the conditional result on both paths. Only when its output equals `Retry` does it run **Set Cellular Data Off → Retry PocketGlide Controls → Set Cellular Data On → Finish PocketGlide Startup**. This interrupts Personal Hotspot. If Shortcuts stops midway, restore data manually. The retry action returns even on a local failure so Shortcuts can restore data before reporting an error. The handoff is in memory and expires between actions. Starting the app again cannot resume an abandoned call.
 
-Unlock if prompted. Start PocketGlide runs in the background and shares the current screen and microphone with OpenAI. Use a non-sensitive screen. The shortcut requires an existing VPN profile, microphone permission and Live Activities. It uses your saved audio settings. If you see a setup error, open PocketGlide and complete one manual start.
+Unlock if prompted. Start PocketGlide runs in the background and shares the current screen and microphone with OpenAI. Use a non-sensitive screen. The shortcut requires an existing VPN profile, microphone permission and Live Activities. It uses your saved audio settings. If you see a permissions error, open PocketGlide and tap **Set up permissions**. If access is disabled, the checklist links to iPhone Settings. The link disappears when these permissions are ready.
 
 Watch the Dynamic Island. The phone symbol means finding the paired iPhone, the dots mean connecting, and the cyan dot means sharing has started. Press and hold the Island for details. Tap it to open PocketGlide for Pause or Stop. Starting again leaves an active or paused session alone. The app tries the local connection on any network. Cellular internet can reach OpenAI while the iPhone control service remains unreachable through the local VPN. Start with Cellular Data on. If PocketGlide prompts **Data off**, briefly turn off Cellular Data in Control Center and close it. This interrupts Personal Hotspot. If that would be disruptive, use Wi-Fi instead. When **Data on** appears, turn data back on, close Control Center and wait for service. Restore data within 15 seconds even if startup fails or you cancel. PocketGlide checks the existing control link after the switch before sharing. This recovery is based on [Mobile Dive’s cellular test](https://github.com/PallavAg/mobile-dive/blob/main/Docs/Investigations.md#cellular-startup). A failed local connection alone does not mean the pairing is invalid.
 
@@ -62,8 +62,9 @@ The detector estimates the layout from key positions. Custom, one-handed, altern
 |:--:|:--|
 | **01** | **Connect ChatGPT.** Approve sign-in on OpenAI’s page. The app saves your session in the iPhone Keychain. |
 | **02** | **Set up phone control.** Keep Wi-Fi on and your phone upright. Allow Local Network access and the local VPN. If prompted, follow the pairing instructions below. |
-| **03** | **Start session.** Confirm sharing and allow the microphone. Wait for **Listening**, then say *“Open Calculator and tap seven.”* |
-| **04** | **Check the result.** Tap the Live Activity to return to PocketGlide. Choose **Pause** to take a break or **Stop session** to finish. |
+| **03** | **Set up permissions.** Tap the blue link under **Start session** to allow the microphone, check Live Activities and approve sharing in future sessions. Setup leaves the microphone and screen sharing off. |
+| **04** | **Start session.** Wait for **Listening**, then say *“Open Calculator and tap seven.”* |
+| **05** | **Check the result.** Tap the Live Activity to return to PocketGlide. Choose **Pause** to take a break or **Stop session** to finish. |
 
 <details>
 <summary><strong>Pair this iPhone for the first time</strong></summary>
