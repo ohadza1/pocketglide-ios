@@ -1,6 +1,7 @@
 import ActivityKit
 import AVFoundation
 import SwiftUI
+import UIKit
 
 // Read iOS permissions again on return from Settings. Only sharing consent is
 // owned by PocketGlide. Granting microphone access alone cannot grant consent.
@@ -30,16 +31,68 @@ struct SessionPermissions {
 
 struct ShortcutExport: View {
     let file: URL
+    @State private var opening = false
+    @State private var handoffFailed = false
+
+    // Give the receiving app a stable, readable copy. Never run it or
+    // change permissions just because the installer was opened.
+    @MainActor private func openInstaller() async {
+        defer { opening = false }
+        guard let scene = UIApplication.shared.connectedScenes.first(where:{
+            $0.activationState == .foregroundActive
+        }) else { handoffFailed = true; return }
+        do {
+            let directory = URL.temporaryDirectory.appending(path:"ShortcutImport",directoryHint:.isDirectory)
+            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
+            let copy = directory.appending(path:file.lastPathComponent)
+            try Data(contentsOf:file).write(to:copy,options:.atomic)
+            handoffFailed = !(await scene.open(copy,options:nil))
+        } catch {
+            handoffFailed = true
+        }
+    }
 
     var body: some View {
         Section {
+            Button {
+                guard !opening else { return }
+                opening = true
+                Task { await openInstaller() }
+            } label: {
+                Label("Add “Start Skydive”",systemImage:"plus.circle")
+            }.disabled(opening)
+            if handoffFailed {
+                Text("Couldn’t open Shortcuts. Save the file, then open it in Files.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             ShareLink(item:file) {
-                Label("Save “Start Skydive”",systemImage:"square.and.arrow.up")
+                Label("Save to Files instead",systemImage:"square.and.arrow.up")
+                    .font(.subheadline)
             }
         } header: {
-            Text("Install the shortcut")
+            Text("1. Add to Shortcuts")
         } footer: {
-            Text("Save to Files, open the saved file and tap Add Shortcut. Choose Start Skydive in Settings → Action Button → Shortcut. You can also say “Hey Siri, start Skydive”. If you switched to a new installation, replace the old shortcut. Cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
+            Text("Tap Add Shortcut in Shortcuts. If you already have Start Skydive for this installation, skip this step.")
+        }
+        Section {
+            if let url = URL(string:"shortcuts://open-shortcut?name=Start%20Skydive") {
+                Link(destination:url) {
+                    Label("Open shortcut editor",systemImage:"arrow.up.forward.app")
+                }
+            }
+        } header: {
+            Text("2. Run once and approve access")
+        } footer: {
+            Text("Tap Play in Shortcuts and review any requests. Choose Always Allow if offered and you want to remember that choice. This starts a real session sharing your screen and microphone with OpenAI. Stop it in PocketGlide before testing Siri.")
+        }
+        Section {
+            Text("“Hey Siri, start Skydive”").font(.headline)
+            Text("If Siri doesn’t understand, try “Start Skydive in PocketGlide”. This built-in command leaves cellular data unchanged.")
+                .font(.subheadline)
+        } header: {
+            Text("3. Try Siri or the Action Button")
+        } footer: {
+            Text("Choose Start Skydive in Settings → Action Button → Shortcut. Automatic cellular recovery briefly interrupts Personal Hotspot. If interrupted, turn data back on manually.")
         }
     }
 }
@@ -94,19 +147,15 @@ struct SessionPermissionSheet: View {
                         Text("When you start a session in the app, with Siri or with a shortcut, PocketGlide shares your screen, visible notifications and microphone with OpenAI. The agent can control your iPhone. Sharing continues in the background until you pause or stop.")
                         Button("Allow sharing for future sessions") { consent = true }
                     case .ready:
-                        Label("Permissions ready",systemImage:"checkmark.circle.fill")
+                        Label("App permissions ready",systemImage:"checkmark.circle.fill")
                             .foregroundStyle(.green).font(.headline)
-                        Text("You can start a session now. If you already installed this shortcut, you’re done.")
-                        Button("Done") { dismiss() }
                     }
                 }
             }
             .navigationTitle("Session permissions")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                if step != .ready {
-                    ToolbarItem(placement:.cancellationAction) { Button("Close") { dismiss() } }
-                }
+                ToolbarItem(placement:.cancellationAction) { Button(step == .ready ? "Done" : "Close") { dismiss() } }
             }
         }
     }

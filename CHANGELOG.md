@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 87
+# PocketGlide · Build 88
+
+Open the signed shortcut directly from PocketGlide. The setup screen explains how to approve the first run. If Siri misses the saved shortcut name, try “Start Skydive in PocketGlide” for a direct start with manual cellular recovery.
+
+## Build 87
 
 Say **“Hey Siri, start Skydive”** or assign **Start Skydive** to the Action Button. The app is still PocketGlide. If you already installed **Start PocketGlide** for this app, rename it in Shortcuts.
 

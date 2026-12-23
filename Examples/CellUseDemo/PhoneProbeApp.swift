@@ -1,4 +1,5 @@
 // Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
+import AppIntents
 import PhoneProbeCore
 import SwiftUI
 import UIKit
@@ -6,6 +7,7 @@ import UIKit
 @main
 struct PhoneProbeApp: App {
     init() {
+        SkydiveShortcuts.updateAppShortcutParameters()
         SessionActivity.clearPreviousSessions()
         ContinuedWork.shared.prepareConfiguration()
         #if DEBUG

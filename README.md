@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 87.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 88.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, Siri and the Action Button can start sharing in the background. Supervise each session. On cellular, the Start Skydive shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -32,11 +32,26 @@ For an offline Debug check, launch with `--check-skydive-voice`. The app renders
 
 ## Start with Siri or the Action button
 
-Say **“Hey Siri, start Skydive”** or hold the Action Button. Both use one shortcut named **Start Skydive** on your iPhone. After sign-in and pairing, tap **Set up permissions** below **Start session**. You can complete setup without starting a session.
+**Run Start Skydive once in Shortcuts before using Siri or the Action Button.** PocketGlide's permission checklist and the iPhone's permission to run a shortcut are separate.
 
-- **Upgrading** — Keep the same team and bundle ID and install over the existing app. In Shortcuts, rename **Start PocketGlide**, **Skydive Auto** or **PocketGlide Auto** to **Start Skydive** in place if it targets this same installation. Keep the existing Action Button assignment.
-- **First install** — After configuring the signing team and bundle ID, run `python3 Scripts/make-skydive-shortcut.py` and then `xcodegen generate` before building. On the PocketGlide home screen, tap **Siri and Action Button**. Save **Start Skydive** to Files, open the file and tap **Add Shortcut**. If you changed the bundle ID, replace the old shortcut with the new file. Renaming an old shortcut still targets the previous app. In **Settings → Action Button → Shortcut → Choose a Shortcut**, select that saved shortcut.
-- **Manual recovery** — The built-in **Start PocketGlide Manually** action works without the saved shortcut. Say **“Hey Siri, start PocketGlide manually”** to leave cellular data unchanged.
+1. **Prepare PocketGlide.** Sign in, pair your iPhone and tap **Set up permissions** under **Start session**. Allow microphone access, check Live Activities and review sharing consent. Completing the checklist leaves sharing off.
+2. **Add the shortcut.** Tap **Siri and Action Button → Add “Start Skydive”**. Review the actions in Shortcuts and tap **Add Shortcut**. If the preview doesn't appear, choose **Save to Files instead**, save the file, then open it in Files. Skip this step if **Start Skydive** already targets this installation.
+3. **Run once and approve access.** Unlock the iPhone and keep sensitive content off screen. In PocketGlide, tap **Open shortcut editor**, then tap **Play**. You can also tap the **Start Skydive** tile in Shortcuts. Review each request and allow the PocketGlide action if you agree. If offered, **Always Allow** remembers that decision and **Allow Once** may prompt again. Wording varies with iOS and the actions reached. See [Apple’s shortcut privacy guide](https://support.apple.com/guide/shortcuts/apd961a4fc65/ios).
+4. **Stop the test session.** That first run starts real screen and microphone sharing with OpenAI and enables phone control. Tap the Live Activity to return to PocketGlide, then tap **Stop session**. An already running session ignores a second start.
+5. **Use either trigger.** Say **“Hey Siri, start Skydive”** on the iPhone. For the button, go to **Settings → Action Button → Shortcut → Choose a Shortcut** and select the saved **Start Skydive** shortcut. Press and hold the button. Both triggers use the same automatic recovery workflow.
+
+### If Siri says “I don’t understand”
+
+- **Try the tile first.** If it fails, resolve any remaining permissions or setup errors in Shortcuts and PocketGlide. If you denied access, review the shortcut’s **Details → Privacy** settings and run it again.
+- **Check the name.** [Siri uses the saved shortcut name](https://support.apple.com/guide/shortcuts/apd07c25bb38/ios). Check for a duplicate such as **Start Skydive 2**. Try **“Hey Siri, run the shortcut Start Skydive”**. If Siri hears a different word, [rename the shortcut](https://support.apple.com/guide/shortcuts/apdd57094696/ios) to a distinctive phrase and say that exact name. Check the Action Button assignment after renaming.
+- **Try the built-in command.** Say **“Hey Siri, start Skydive in PocketGlide”** or **“Hey Siri, start PocketGlide manually”**. These start PocketGlide directly after app setup. They can retry the VPN but leave cellular data unchanged.
+
+### Installing and upgrading
+
+- **Building from source** — After configuring your signing team and bundle ID, run `python3 Scripts/make-skydive-shortcut.py` before generating the Xcode project. The installer appears only in builds containing the signed file.
+- **Upgrading in place** — With the same team and bundle ID, rename an existing **Start PocketGlide**, **Skydive Auto** or **PocketGlide Auto** shortcut to **Start Skydive**. If the bundle ID changed, add the new file and reassign the Action Button. Renaming the old shortcut preserves its old target.
+
+### Connection recovery
 
 On Wi-Fi or cellular, if the local tunnel drops or route verification fails during startup, PocketGlide restarts its saved VPN once and checks the paired phone again. Only on cellular alone, if the phone’s local service still refuses the connection through the restored VPN, can the shortcut cycle cellular data. Wi-Fi stays on throughout.
 

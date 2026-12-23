@@ -320,8 +320,11 @@ assert Path(args[args.index("--output") + 1]).name == name + ".shortcut"
 demo = Path("Examples/CellUseDemo")
 assert f'forResource:"{name}"' in (demo / "GlideHome.swift").read_text()
 export = (demo / "SessionPermissions.swift").read_text()
-assert f'forResource:"{name}"' in export and f'Save “{name}”' in export
+assert f'forResource:"{name}"' in export and f'Add “{name}”' in export
 assert f'Hey Siri, {name[0].lower()}{name[1:]}' in export
+assert "shortcuts://open-shortcut?name=Start%20Skydive" in export
+assert "run-shortcut" not in export
+assert "scene.open(copy" in export and "ShareLink(item:file)" in export
 assert name + ".shortcut" in Path("project.yml").read_text()
 assert plistlib.loads(Path("Config/Info.plist").read_bytes())["CFBundleDisplayName"] == "PocketGlide"
 intent = (demo / "StartSkydiveIntent.swift").read_text()
@@ -330,6 +333,7 @@ strings = (demo / "en.lproj/AppShortcuts.strings").read_text()
 for source, token in [(intent, r"\(.applicationName)"), (strings, "${applicationName}")]:
     assert f'"Start {token}"' not in source
     assert f'"Start {token} manually"' in source
+    assert f'"Start Skydive in {token}"' in source
 
 actions = workflow["WFWorkflowActions"]
 for idx in [0, 3, 5]:

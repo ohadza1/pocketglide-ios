@@ -64,6 +64,7 @@ struct SkydiveShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: StartSkydiveIntent(),
             phrases: [
+                "Start Skydive in \(.applicationName)",
                 "Start \(.applicationName) manually",
                 "Start a \(.applicationName) session",
                 "Start a session in \(.applicationName)",
