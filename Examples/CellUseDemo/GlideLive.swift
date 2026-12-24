@@ -731,12 +731,18 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 guard transition == current, streaming, leftApp == model.backgrounded,
                       frameTime > max(lastAction,shareAfter) else { throw GlideError("Screen changed.") }
                 issue = actionKind == .unknown ? .unsupported : .invalidAction
+                let body = try cursor.normalizeNotificationPull(body)
+                let kind = body["type"] as? String
                 let verticalDrag = cursor.isVerticalDrag
                 if kind == "computer.wait" || kind == "computer.sleep" {
                     let seconds = (body["duration"] ?? body["seconds"]) as? Double ?? ((body["ms"] as? Double ?? 250) / 1000)
                     try await Task.sleep(for:.seconds(min(2,max(0,seconds))))
                 } else if kind == "computer.inspect" {
-                    // Frames are sent continuously by the capture task.
+                    // A staged edge pull holds no physical touch.
+                    if cursor.dragStart != nil && !touching {
+                        guard !checking, leftApp, model.inputReady else { throw GlideError("Touch unavailable.") }
+                        resetTouchTimeout()
+                    }
                 } else if let events = try cursor.contact(body) {
                     issue = checking ? .safetyCheck : .inputUnavailable
                     guard !checking, leftApp, model.backgrounded, let device, model.inputReady,
@@ -848,7 +854,8 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     if case .tap = action { tapped = true }
                     if case .typeText = action { typed = true }
                     let switcher = action == SystemGesture.appSwitcher.action
-                    let systemGesture = switcher || action == SystemGesture.controlCenter.action
+                    let systemGesture = SystemGesture.allCases.contains { $0.action == action }
+                    if systemGesture { contactTimeout?.cancel() }
                     let size = originalSize
                     issue = .deliveryFailed
                     if case let .swipe(x,y,endX,endY,_) = action {

@@ -2,6 +2,10 @@
 
 PocketGlide is an independent source distribution maintained by [ohadza1](https://github.com/ohadza1). The baseline is [JuanQuenga/skydive-ios version 0.22.1](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa), built on [cell-use](https://github.com/Raynan00/cell-use/tree/61871a1df2ffe9850c13b599318b6c4e4292daee). Upstream copyrights and notices remain in force. The release tree omits private history and personal signing files.
 
+## Build 92
+
+- Added a Notification Center command and a fixed top-left gesture. Multi-step top-edge pulls are validated before any contact. Added agent guidance and tests for complete and rejected gestures.
+
 ## Build 91
 
 - Separated modifier and letter reports in the temporary keyboard. Added select-all and copy commands, visible paste instructions and bounded recovery after interrupted edits.

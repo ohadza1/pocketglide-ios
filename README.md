@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 91.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 92.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, Siri and the Action Button can start sharing in the background. Supervise each session. On cellular, the Start Voice Control shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -67,7 +67,7 @@ Watch the Dynamic Island. The phone symbol means finding the paired iPhone, the 
 
 ## System screens and keyboard
 
-Ask “Open Control Center” or “Show the App Switcher.” PocketGlide goes Home first when leaving its own listening screen. It uses a top-right pull or a bottom-edge swipe with a hold. If the App Switcher stays closed, the agent can try two Home presses. iOS may ignore synthetic edge gestures. Verify the visible result before using a control.
+Ask “Open Notification Center,” “Open Control Center” or “Show the App Switcher.” PocketGlide goes Home first when leaving its own listening screen. A top-left pull opens Notification Center. A top-right pull opens Control Center. A bottom-edge swipe with a hold opens the App Switcher. Opening Notification Center during a session shares visible notifications with OpenAI. The agent is instructed to leave notifications untouched unless you explicitly request another action. If the App Switcher stays closed, the agent can try two Home presses. iOS may ignore synthetic edge gestures. Verify the visible result before using a control.
 
 **Typing in English and Hebrew.** Enable both layouts in Settings → General → Keyboard → Keyboards. Use the standard full-width Apple keyboard in portrait. For example, open a blank note and ask for “Hello” followed by “שלום”. PocketGlide prefers direct typing for printable US English text, including in Spotlight and WhatsApp search. It waits for a recent screen image before each burst of up to ten characters. Hebrew uses visible keys. After Hebrew, PocketGlide verifies the keyboard layout and uses visible keys for the first short English word or phrase. Longer English phrases return to direct typing. A command can include 96 printable US ASCII characters or 32 Hebrew letters and spaces. Longer passages need separate commands. Ordinary typing does not use the clipboard.
 

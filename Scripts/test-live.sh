@@ -152,6 +152,33 @@ precondition(feedback.ready(previous:lift+0.9,frame:lift+1))
 feedback.published(at:9)
 precondition(!feedback.accepts(arrival:8.9,kind:"computer.click"))
 precondition(feedback.accepts(arrival:9.2,kind:"computer.text"))
+let ncToken = ["type":"computer.text","text":"[[skydive:notification_center]]"]
+precondition(!TypingRecovery.isEdit(ncToken))
+precondition(!GlideCursor.permitsCommand(ncToken,outsideApp:false))
+try check(#"{"type":"computer.text","text":"[[skydive:notification_center]]"}"#,SystemGesture.notificationCenter.action)
+try check(#"{"type":"computer.press","key":"notification_center"}"#,SystemGesture.notificationCenter.action)
+try check(#"{"type":"computer.drag","from":{"x":122,"y":4},"to":{"x":138,"y":810}}"#,SystemGesture.notificationCenter.action)
+rejected(["type":"computer.text","text":"[[skydive:notification_center]]","modifiers":["cmd"]])
+rejected(["type":"computer.click","x":122.0,"y":4.0])
+rejected(["type":"computer.drag","from":["x":122.0,"y":4.0],"to":["x":322.0,"y":810.0]])
+rejected(["type":"computer.drag","from":["x":122.0,"y":4.0],"to":["x":122.0,"y":110.0]])
+func stagedPull(_ moves: [[String:Any]]) throws -> PhoneAction? {
+    var c = GlideCursor(width:720,height:1500)
+    _ = try c.decode(["type":"computer.move","x":164.0,"y":5.0])
+    for event in [["type":"computer.drag"]] + moves {
+        let pending = try c.normalizeNotificationPull(event)
+        precondition(pending["type"] as? String == "computer.inspect")
+    }
+    let lift = try c.normalizeNotificationPull(["type":"computer.release"])
+    precondition(c.dragStart == nil)
+    return try c.decode(lift)
+}
+let down:[String:Any] = ["type":"computer.move","y":800.0]
+let completePull = try stagedPull([["type":"computer.move","y":120.0],down])
+precondition(completePull == SystemGesture.notificationCenter.action)
+for invalidPull in [[],[["type":"computer.move","x":540.0,"y":800.0]],[down,["type":"computer.move","y":700.0]],[["type":"computer.click"]],[["type":"computer.move","y":1400.0]]] as [[[String:Any]]] {
+    do { _ = try stagedPull(invalidPull); fatalError("Unsafe edge pull") } catch {}
+}
 try check(#"{"type":"computer.text","text":"[[skydive:control_center]]"}"#,SystemGesture.controlCenter.action)
 try check(#"{"type":"computer.hotkey","name":"app_switcher"}"#,SystemGesture.appSwitcher.action)
 try check(#"{"type":"computer.drag","from":{"x":690,"y":4},"to":{"x":675,"y":810}}"#,SystemGesture.controlCenter.action)
@@ -399,7 +426,9 @@ for gesture in SystemGesture.allCases {
         precondition(touches.first == .touch(x:0.5,y:0.999,phase:.began))
         precondition(delays.last == 0.4 && touches.last == .touch(x:0.5,y:0.55,phase:.ended))
     } else {
-        precondition(touches.first == .touch(x:0.82,y:0.001,phase:.began) && delays.count == 12)
+        let x = gesture == .controlCenter ? 0.82 : 0.18
+        precondition(touches.first == .touch(x:x,y:0.001,phase:.began) && delays.count == 12)
+        precondition(touches.last == .touch(x:x,y:0.55,phase:.ended))
     }
 }
 print("System gestures, edge restrictions, key input and keyboard settling passed")

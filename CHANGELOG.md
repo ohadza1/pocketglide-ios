@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 91
+# PocketGlide · Build 92
+
+Ask “Open Notification Center” or “פתח את מרכז העדכונים” during a session. PocketGlide now recognizes a top-left pull, including when the agent sends the drag in several steps.
+
+## Build 91
 
 Improved handling of Shift and Command, longer English text, English and Hebrew changes, selection and interrupted edits. Added supervised voice-driven device tests and 200 simulated typing cases. The existing audio and Start Voice Control setup are unchanged.
 

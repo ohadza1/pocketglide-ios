@@ -3,13 +3,15 @@ import Foundation
 import CellUse
 
 // Only these complete gestures may start outside the ordinary touch area.
-// Both still require a fresh frame outside PocketGlide.
+// All still require a fresh frame outside PocketGlide.
 enum SystemGesture: String, CaseIterable {
+    case notificationCenter = "notification_center"
     case controlCenter = "control_center"
     case appSwitcher = "app_switcher"
 
     var action: PhoneAction {
         switch self {
+        case .notificationCenter: .swipe(fromX:0.18,fromY:0.001,toX:0.18,toY:0.55,duration:0.32)
         case .controlCenter: .swipe(fromX:0.82,fromY:0.001,toX:0.82,toY:0.55,duration:0.32)
         case .appSwitcher: .swipe(fromX:0.5,fromY:0.999,toX:0.5,toY:0.55,duration:0.36)
         }
@@ -256,6 +258,43 @@ struct GlideCursor {
         }
     }
 
+    private func notificationStart(_ p: CGPoint) -> Bool {
+        (0.05...0.60).contains(p.x / Double(width)) &&
+            (0...0.025).contains(p.y / Double(height))
+    }
+
+    // Some agents split an edge drag into move, drag, move(s), release.
+    // Buffer coordinates only. Never touch the status bar, a banner or the
+    // Island. Only a completed vertical pull can become a fixed gesture.
+    mutating func normalizeNotificationPull(_ body: [String:Any]) throws -> [String:Any] {
+        let type = body["type"] as? String
+        let invalid = GlideError("Incomplete Notification Center pull.")
+        if let start = dragStart, notificationStart(start) {
+            guard Self.unmodified(body) else { throw invalid }
+            switch type {
+            case "computer.move":
+                let oldY = y
+                _ = try decode(body)
+                guard let x, let y, let oldY, abs(x-start.x) < 0.12*Double(width),
+                      y >= oldY, y <= 0.7*Double(height) else { throw invalid }
+                return ["type":"computer.inspect"]
+            case "computer.release":
+                defer { dragStart = nil }
+                guard body["x"] == nil, body["y"] == nil, body["to"] == nil,
+                      let y, (0.35...0.70).contains(y/Double(height)) else { throw invalid }
+                return ["type":"computer.hotkey","name":SystemGesture.notificationCenter.rawValue]
+            default: throw invalid
+            }
+        }
+        if dragStart == nil, type == "computer.drag", body["to"] == nil,
+           body["x"] == nil, body["y"] == nil, body["from"] == nil,
+           let x, let y, notificationStart(CGPoint(x:x,y:y)) {
+            _ = try decode(body)
+            return ["type":"computer.inspect"]
+        }
+        return body
+    }
+
     // A desktop drag can span several server messages, including a long hold
     // without movement. Keep a physical contact down across those messages.
     mutating func contact(_ command: [String:Any]) throws -> [PhoneInputEvent]? {
@@ -360,6 +399,7 @@ struct GlideCursor {
             // Normalize only unambiguous, single-command edge pulls.
             let sx = a/Double(width), sy = b/Double(height), ey = d/Double(height)
             if from?["x"] != nil, from?["y"] != nil, end["y"] != nil, abs(a-c) < 0.12*Double(width), (0.35...0.7).contains(ey) {
+                if notificationStart(start) { return SystemGesture.notificationCenter.action }
                 if sx >= 0.8, sy <= 0.025 { return SystemGesture.controlCenter.action }
                 if (0.35...0.65).contains(sx), sy >= 0.975 { return SystemGesture.appSwitcher.action }
             }
