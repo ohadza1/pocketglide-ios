@@ -1,6 +1,6 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-> **Upstream reference.** This guide describes the cell-use demo. For PocketGlide use the [iPhone build and pairing guide](../README.md#build-for-iphone), then [run Start Skydive once in Shortcuts and review access requests](../README.md#start-with-siri-or-the-action-button) before trying Siri or the Action Button.
+> **Upstream reference.** This guide describes the cell-use demo. For PocketGlide use the [iPhone build and pairing guide](../README.md#build-for-iphone), then [run Start Voice Control once in Shortcuts and review access requests](../README.md#start-with-siri-or-the-action-button) before trying Siri or the Action Button.
 
 # Set up the iPhone demo
 
