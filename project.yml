@@ -122,6 +122,8 @@ targets:
       - path: Runtime/Sources/PhoneProbeRouting
       - path: THIRD_PARTY_NOTICES.md
         buildPhase: resources
+      - path: DISCLAIMER.md
+        buildPhase: resources
       - path: LICENSE
         buildPhase: resources
       - path: NOTICE

@@ -30,6 +30,8 @@ with zipfile.ZipFile(args.artifact) as archive:
     assert info['BGTaskSchedulerPermittedIdentifiers'] == ['com.example.pocketglide.probe.*']
     executable = archive.read(prefix + info['CFBundleExecutable'])
     assert struct.unpack_from('<II', executable) == (0xFEEDFACF, 0x0100000C), 'Expected arm64 Mach-O'
+    if archive.read(prefix + 'DISCLAIMER.md') != (root / 'DISCLAIMER.md').read_bytes():
+        raise SystemExit('Bundled disclaimer differs from DISCLAIMER.md')
     for name in ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'DeviceHub-MIT.txt', 'WebRTC-BSD.md']:
         assert archive.read(prefix + name), f'Missing attribution: {name}'
     assert any(n.startswith(prefix + 'Licenses/') for n in names), 'Missing transitive licenses'

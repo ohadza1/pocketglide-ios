@@ -29,7 +29,11 @@ struct GlideError: Error { let message:String; init(_ s:String) { message=s } }
 @MainActor final class Defaults {
     static let shared = Defaults()
     var consent = true
-    func bool(forKey key:String) -> Bool { key == "glide.connectedOnce" || consent }
+    func bool(forKey key:String) -> Bool {
+        // Simulate upgrading with the old sharing approval still saved.
+        key == "glide.connectedOnce" || key == "skydive.shareConsent.v2" ||
+            (key == SessionPermissions.consentKey && consent)
+    }
 }
 enum GlideReconnectError: Error { case localService }
 enum SkydiveAttributes {

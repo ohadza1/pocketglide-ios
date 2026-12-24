@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 93
+# PocketGlide · Build 94
+
+Read the new safety notice in Session permissions before allowing sharing. If you are upgrading, review it once in the app before using Siri or the Action Button again. The [full disclaimer](DISCLAIMER.md) is also available offline in Settings.
+
+## Build 93
 
 Web searches, links, articles and summaries are enabled in live sessions. A request to send a message now calls for a separate spoken approval of the visible draft. The app checks for screen changes and expires the request after 45 seconds.
 

@@ -340,7 +340,7 @@ private struct SkydiveSettings: View {
     }
     @State private var logoutError = false
     @State private var destination: Destination?
-    private enum Tool: Hashable { case replies, microphone }
+    private enum Tool: Hashable { case replies, microphone, risks }
     private enum Destination: String, Identifiable {
         case phone, usage
         var id: String { rawValue }
@@ -393,6 +393,9 @@ private struct SkydiveSettings: View {
                     }
                 }
                 Section {
+                    NavigationLink(value:Tool.risks) {
+                        Label("Risks and disclaimer",systemImage:"hand.raised")
+                    }
                     LabeledContent("PocketGlide",value:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "")
                 } footer: {
                     Text("An unofficial client for personal use.")
@@ -405,6 +408,7 @@ private struct SkydiveSettings: View {
                 switch tool {
                 case .replies: ReplySettings()
                 case .microphone: MicrophoneCheck()
+                case .risks: RiskNotice()
                 }
             }
             .onChange(of:!path.isEmpty || destination != nil || confirmSignOut,initial:true) { _, busy in

@@ -7,7 +7,7 @@
   <p><a href="#build-for-iphone">Install</a> · <a href="#first-session">Pair and start</a> · <a href="#start-with-siri-or-the-action-button">Siri and Action Button</a> · <a href="#troubleshooting">Troubleshooting</a> · <a href="#credits">Credits</a></p>
 </div>
 
-**Experimental · iOS 27 · Build 93**
+**Experimental · iOS 27 · Build 94**
 
 PocketGlide is an independent iPhone client for Skydive, based on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). It adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and bilingual typing. This project is unaffiliated with Apple, OpenAI and the upstream maintainers.
 
@@ -17,7 +17,9 @@ PocketGlide is an independent iPhone client for Skydive, based on [JuanQuenga’
 
 You can put the Mac away after setup. The iPhone connects directly to OpenAI and uses an embedded local VPN to control itself. There is no Mac relay, VPS or separate VPN app to run.
 
-> [!IMPORTANT]
+> [!WARNING]
+> **Use PocketGlide at your own risk.** This experimental app is provided as is. The agent can act on the wrong screen, send unintended messages or expose private data. Read the [full disclaimer](DISCLAIMER.md) and [license](LICENSE) before installing. Warranty and liability limits apply only as permitted by law.
+>
 > A live session shares your **screen, visible notifications and microphone with OpenAI** and lets the agent tap and type on your phone. Keep sensitive information off screen and supervise it. To stop, return to PocketGlide and tap **Stop session**. Going Home or switching apps keeps sharing active.
 
 ## Build for iPhone
@@ -114,7 +116,7 @@ Follow these steps **on the iPhone**. First you pair Xcode with the phone for in
    - Enter your iPhone passcode if requested, then the six digits. Keep the code private. Return to PocketGlide.
 4. **Check the connection.** Wait for **Phone control is ready** with **Screen connected** and **Touch controls ready**. Tap **Done**. Future starts reuse this pairing.
 5. **Approve permissions.** Tap **Set up permissions** below **Start session**. This checklist leaves sharing off.
-   - Tap **Allow microphone access**. Review **Allow sharing for future sessions** and tap it if you agree.
+   - Tap **Allow microphone access**. Read the warning and open **Risks and disclaimer** for details. Tap **I understand the risks and allow sharing** only if you agree to sharing in future sessions.
    - If prompted, use **Open Settings** to enable Live Activities, then return to PocketGlide.
    - When you see **App permissions ready**, tap **Done**. The link changes to **Siri and Action Button**.
 6. **Test one safe task.** Pick **Voice only** or **Text only**. With a non-sensitive screen visible, tap **Start session**. Wait for **Listening** and say “Open Calculator and tap seven.” Check that Calculator shows 7.
@@ -230,6 +232,8 @@ If you report an issue, include the build, iOS version, network, reply mode, tas
 
 ## Updating an existing install
 
+**Upgrading from build 93 or earlier?** Open PocketGlide after installing the update. Tap **Set up permissions** and review the new warning once. Until you approve sharing again, the app, Siri and the Action Button cannot start a session. You can keep your existing pairing and shortcut.
+
 1. Stop any session. Keep the same Apple team and bundle ID. Changing the bundle ID can install a second app and leave the shortcut pointing at the old one.
 2. Update your code. For an unmodified Git checkout use `git pull --ff-only` in the repository folder. Keep your local signing file. Regenerate the shortcut if its actions or signing identity changed.
 3. Rerun `bash Scripts/build-macos.sh` to rebuild the native keyboard and tunnel components. Reopen the project, run on the same iPhone and open PocketGlide once.
@@ -240,7 +244,7 @@ If you report an issue, include the build, iOS version, network, reply mode, tas
 > [!IMPORTANT]
 > **Start session** shares your microphone and entire screen, including visible notifications. After the first confirmation, sharing starts with one tap. Returning to the app keeps sharing active until you pause or stop.
 
-- **Your controls** · Use **Settings → Ask before sharing next time** to restore the confirmation. Sign out in Settings to remove the saved ChatGPT session.
+- **Your controls** · Review **Settings → Risks and disclaimer** at any time. Use **Settings → Ask before sharing next time** to restore the confirmation. Sign out in Settings to remove the saved ChatGPT session.
 - **Your data** · The local report records timings, command categories, typing methods and outcomes. It excludes screenshots, audio, transcripts, typed text and coordinates. A new session replaces the report.
 - **Your usage** · **Settings → Usage & last run** shows available account limits and estimates the change during a session. Rounding, delayed updates and other activity can affect the estimate.
 - **Your safety** · A delivered tap can still hit the wrong target. Supervise actions, silence sensitive notifications and pause before opening private screens. Avoid purchases, passwords and destructive actions.

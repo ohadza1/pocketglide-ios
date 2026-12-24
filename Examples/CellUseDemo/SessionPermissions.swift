@@ -6,7 +6,8 @@ import UIKit
 // Read iOS permissions again on return from Settings. Only sharing consent is
 // owned by PocketGlide. Granting microphone access alone cannot grant consent.
 struct SessionPermissions {
-    static let consentKey = "skydive.shareConsent.v2"
+    // Older approvals predate the risk notice. Require a fresh decision on upgrade.
+    static let consentKey = "skydive.shareConsent.v3"
 
     enum Step { case microphone, settings, sharing, ready }
     let microphone: AVAudioApplication.recordPermission
@@ -97,6 +98,34 @@ struct ShortcutExport: View {
     }
 }
 
+// Display the same notice offline and on GitHub. The file uses headings and plain paragraphs.
+struct RiskNotice: View {
+    private static let paragraphs: [String] = {
+        guard let url = Bundle.main.url(forResource:"DISCLAIMER",withExtension:"md"),
+              let text = try? String(contentsOf:url,encoding:.utf8) else {
+            return ["The full disclaimer is unavailable. Review DISCLAIMER.md in the project before allowing sharing."]
+        }
+        return text.trimmingCharacters(in:.whitespacesAndNewlines).components(separatedBy:"\n\n")
+    }()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment:.leading,spacing:16) {
+                ForEach(Self.paragraphs,id:\.self) { paragraph in
+                    if paragraph.hasPrefix("#") {
+                        Text(paragraph.drop(while:{ $0 == "#" || $0 == " " }))
+                            .font(.headline).accessibilityAddTraits(.isHeader)
+                    } else {
+                        Text(paragraph)
+                    }
+                }
+            }.padding()
+        }
+        .navigationTitle("Risks and disclaimer")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
 struct SessionPermissionSheet: View {
     @Binding var permissions: SessionPermissions
     @Binding var consent: Bool
@@ -145,7 +174,9 @@ struct SessionPermissionSheet: View {
                         }
                     case .sharing:
                         Text("When you start a session in the app, with Siri or with a shortcut, PocketGlide shares your screen, visible notifications and microphone with OpenAI. The agent can control your iPhone. Sharing continues in the background until you pause or stop.")
-                        Button("Allow sharing for future sessions") { consent = true }
+                        Text("Use at your own risk. The agent can make mistakes, send unintended messages or expose private information. Supervise every action. Approval applies to future sessions until you reset it in Settings.")
+                        NavigationLink("Risks and disclaimer") { RiskNotice() }
+                        Button("I understand the risks and allow sharing") { consent = true }
                     case .ready:
                         Label("App permissions ready",systemImage:"checkmark.circle.fill")
                             .foregroundStyle(.green).font(.headline)
