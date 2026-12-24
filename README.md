@@ -9,7 +9,7 @@
 
 PocketGlide is an independent iOS client for Skydive. It builds on [JuanQuenga’s Skydive for iOS](https://github.com/JuanQuenga/skydive-ios/tree/1f6c41bd18e2145209ed6330e4cd4762337c02fa) and [Raynan Wuyep’s cell-use](https://github.com/Raynan00/cell-use). This version adds local spoken replies, silent Dynamic Island updates, Siri and Action Button startup, connection recovery and changes to keyboard handling.
 
-**Experimental · iOS 27 · Build 92.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
+**Experimental · iOS 27 · Build 93.** You need a Mac for the initial build, a physical iPhone and a ChatGPT account with access to Skydive. After setup the iPhone runs independently. Service changes may break sign-in or sessions. This project is unaffiliated with OpenAI, Apple and the upstream maintainers.
 
 > [!IMPORTANT]
 > Starting a session shares your screen and microphone with OpenAI and allows actions on your phone. After setup, Siri and the Action Button can start sharing in the background. Supervise each session. On cellular, the Start Voice Control shortcut can briefly interrupt data and Personal Hotspot. [Read how recovery works](#start-with-siri-or-the-action-button).
@@ -64,6 +64,14 @@ The workflow runs **Start Skydive Automatically**. Successful and duplicate star
 Unlock if prompted. Start Voice Control runs in the background and shares the current screen and microphone with OpenAI. Use a non-sensitive screen. The shortcut requires an existing VPN profile, microphone permission and Live Activities. It uses your saved audio settings. If you see a permissions error, open PocketGlide and tap **Set up permissions**. If access is disabled, the checklist links to iPhone Settings. Once permissions are ready, the link changes to **Siri and Action Button**. Starting from the shortcut closes an idle Settings screen or completed checklist. Finish pairing and close any active phone or microphone tests first.
 
 Watch the Dynamic Island. The phone symbol means finding the paired iPhone, the dots mean connecting, and the cyan dot means sharing has started. Press and hold the Island for details. Tap it to open PocketGlide for Pause or Stop. Starting again leaves an active or paused session alone. The app tries the local connection on any network. Cellular internet can reach OpenAI while the iPhone control service remains unreachable through the local VPN. Start with Cellular Data on. If PocketGlide prompts **Data off**, briefly turn off Cellular Data in Control Center and close it. This interrupts Personal Hotspot. If that would be disruptive, use Wi-Fi instead. When **Data on** appears, turn data back on, close Control Center and wait for service. Restore data within 15 seconds even if startup fails or you cancel. PocketGlide checks the existing control link after the switch before sharing. This recovery is based on [Mobile Dive’s cellular test](https://github.com/PallavAg/mobile-dive/blob/main/Docs/Investigations.md#cellular-startup). A failed local connection alone does not mean the pairing is invalid.
+
+## Browsing and messages
+
+Ask PocketGlide to search the web, open articles, follow links and summarize what it can read. Ordinary browsing needs no extra approval. A login, paywall or service safety check can still stop the task. Handle credentials, permissions and final purchase approval yourself.
+
+Ask for a draft to leave it unsent. When you ask to send a message, reply or email, review the recipient, text and attachments on the screen. PocketGlide asks whether to send in your selected reply mode. Answer by voice after the question, for example “Yes, send it” or “כן, שלח”. Say “Cancel” or “ביטול” to leave the draft unsent. If you change the draft, ask again. Check the conversation before retrying an uncertain send.
+
+The live agent interprets speech and identifies Send buttons. PocketGlide cannot authenticate the speaker or identify the purpose of every tap. Supervise the session. Once the agent requests confirmation, PocketGlide blocks ordinary input while waiting. The dedicated send command works once within 45 seconds. A temporary low-resolution image comparison checks for visible changes. It can miss small edits or reject harmless animations. The comparison stays in memory and ends on cancellation, pause, expiry or completion.
 
 ## System screens and keyboard
 

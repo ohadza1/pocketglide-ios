@@ -1,6 +1,10 @@
 > Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 
-# PocketGlide · Build 92
+# PocketGlide · Build 93
+
+Web searches, links, articles and summaries are enabled in live sessions. A request to send a message now calls for a separate spoken approval of the visible draft. The app checks for screen changes and expires the request after 45 seconds.
+
+## Build 92
 
 Ask “Open Notification Center” or “פתח את מרכז העדכונים” during a session. PocketGlide now recognizes a top-left pull, including when the agent sends the drag in several steps.
 

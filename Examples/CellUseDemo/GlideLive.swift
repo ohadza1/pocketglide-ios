@@ -74,6 +74,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     private var contactTimeout: Task<Void,Never>?
     private var feedback = NavigationFeedback()
     private var typingRecovery = TypingRecovery()
+    private var sendConfirmation = MessageConfirmation()
     private var noticeInHebrew = false
     private var checkAfterHebrew = false
     private var contactStart = 0.0
@@ -242,6 +243,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         transition = UUID()
         cancelContact()
         typingRecovery = TypingRecovery()
+        sendConfirmation.cancel()
         checkAfterHebrew = false
         armed = false
         paused = true
@@ -264,6 +266,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         cancelContact()
         leftApp = value
         typingRecovery = TypingRecovery()
+        sendConfirmation.cancel()
         checkAfterHebrew = false
         guard connected else {
             if value && !shortcutSession { stop("Stay in PocketGlide while the session connects.", .setupInterrupted) }
@@ -286,6 +289,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         speech.stop()
         speech.resetCount()
         typingRecovery = TypingRecovery()
+        sendConfirmation.cancel()
         checkAfterHebrew = false
         replies = ReplyHistory()
         shortcutSession = false
@@ -336,6 +340,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         let id = generation
         feedback = NavigationFeedback()
         typingRecovery = TypingRecovery()
+        sendConfirmation.cancel()
         checkAfterHebrew = false
         noticeInHebrew = false
         diagnostics.start(at:origin,tappedAt:tappedAt)
@@ -459,6 +464,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
             while !Task.isCancelled {
                 signal.yield(())
                 let now = ProcessInfo.processInfo.systemUptime
+                sendConfirmation.expire(now:now)
                 typingRecovery.expire(at:now)
                 if streaming, leftApp, !checking, !speech.speaking, typingRecovery.takeNotice(now:now) {
                     let notice = noticeInHebrew
@@ -495,6 +501,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                     // A late frame must not erase the cursor between down and up.
                     if !model.inputReady || (frame != nil && frame?.metadata.orientation != .portrait) {
                         cancelContact()
+                        sendConfirmation.cancel()
                         if frameTime != .distantPast {
                             transition = UUID()
                             cursor = GlideCursor(width:cursor.width,height:cursor.height)
@@ -568,6 +575,7 @@ private final class Events: NSObject, RTCDataChannelDelegate {
     }
 
     func replyModeChanged(voiceOnly: Bool) {
+        sendConfirmation.cancel()
         if !voiceOnly { speech.stop() }
         guard streaming else { return }
         activity.update(.sharing,reply:voiceOnly ? nil : replies.current)
@@ -646,11 +654,49 @@ private final class Events: NSObject, RTCDataChannelDelegate {
         })
     }
 
+    private func routeMessage(_ body:[String:Any], model:ProbeModel, arrival:Double) throws -> [String:Any] {
+        guard sendConfirmation.permits(body) else {
+            throw GlideError("Waiting for a spoken answer.")
+        }
+        guard let command = MessageConfirmation.Command.parse(body) else { return body }
+        let noInput = ["type":"computer.inspect"]
+        if command == .cancel {
+            sendConfirmation.cancel()
+            return noInput
+        }
+        guard streaming, leftApp, model.backgrounded, !checking, !touching,
+              cursor.dragStart == nil, let device, device.id == model.session?.id,
+              model.inputReady, let frame = model.latestFrame, valid(frame),
+              Date().timeIntervalSince(frameTime) < 1.5,
+              let screen = MessageConfirmation.ViewSample(frame.image) else {
+            sendConfirmation.cancel()
+            throw GlideError("Check the draft before sending.")
+        }
+        let now = ProcessInfo.processInfo.systemUptime
+        switch command {
+        case .ask(let hebrew):
+            guard !sendConfirmation.pending, !speech.speaking else {
+                throw GlideError("Wait for the previous question.")
+            }
+            typingRecovery.answered()
+            let question = sendConfirmation.ask(hebrew:hebrew,now:now,screen:screen)
+            present(.say(question),arrival:now,model:model)
+            return noInput
+        case let .send(x,y):
+            guard sendConfirmation.consume(arrival:arrival,now:now,speaking:speech.speaking,screen:screen) else {
+                throw GlideError("Ask again before sending.")
+            }
+            // Use the ordinary cursor bounds and fresh-frame delivery checks.
+            return ["type":"computer.click","x":Double(x),"y":Double(y)]
+        case .cancel: return noInput
+        }
+    }
+
     private func receive(_ bytes: Data, _ model: ProbeModel, arrival: Double) async throws {
         failure = .invalidEvent
         guard let event = try JSONSerialization.jsonObject(with:bytes) as? [String:Any] else { return }
         switch event["type"] as? String {
-        case "computer.safety.started": cancelContact(); checking = true; return
+        case "computer.safety.started": cancelContact(); sendConfirmation.cancel(); checking = true; return
         case "computer.safety.finished":
             guard event["outcome"] as? String != "blocked" else { failure = .safetyBlocked; throw GlideError("OpenAI blocked the action.") }
             checking = false; return
@@ -731,7 +777,10 @@ private final class Events: NSObject, RTCDataChannelDelegate {
                 guard transition == current, streaming, leftApp == model.backgrounded,
                       frameTime > max(lastAction,shareAfter) else { throw GlideError("Screen changed.") }
                 issue = actionKind == .unknown ? .unsupported : .invalidAction
-                let body = try cursor.normalizeNotificationPull(body)
+                // A service-level confirmation is handled separately above.
+                // Never acknowledge it as a user's spoken answer.
+                let routed = try routeMessage(body, model:model, arrival:arrival)
+                let body = try cursor.normalizeNotificationPull(routed)
                 let kind = body["type"] as? String
                 let verticalDrag = cursor.isVerticalDrag
                 if kind == "computer.wait" || kind == "computer.sleep" {

@@ -1,5 +1,6 @@
 // Modified by ohadza1 for PocketGlide from JuanQuenga/skydive-ios (1f6c41b). See MODIFICATIONS.md.
 import Foundation
+import CoreGraphics
 import CellUse
 
 // Only these complete gestures may start outside the ordinary touch area.
@@ -156,6 +157,95 @@ enum FieldEdit: String, CaseIterable {
     }
 }
 
+// The remote voice agent interprets the user's reply. Once a question is
+// requested, freeze ordinary input until it cancels or confirms one send.
+// No recipient, message, recording or answer is persisted.
+struct MessageConfirmation {
+    enum Command: Equatable {
+        case ask(hebrew:Bool), cancel, send(x:Int,y:Int)
+
+        static func parse(_ body:[String:Any]) -> Self? {
+            guard body["type"] as? String == "computer.text", GlideCursor.unmodified(body),
+                  body["key"] == nil, body["keys"] == nil, body["character"] == nil,
+                  let text = body["text"] as? String else { return nil }
+            switch text {
+            case "[[skydive:ask_send]]": return .ask(hebrew:false)
+            case "[[skydive:ask_send_he]]": return .ask(hebrew:true)
+            case "[[skydive:cancel_send]]": return .cancel
+            default:
+                let prefix = "[[skydive:send_at:"
+                guard text.hasPrefix(prefix), text.hasSuffix("]]"), text.utf8.count <= 32 else { return nil }
+                let parts = text.dropFirst(prefix.count).dropLast(2).split(separator:",",omittingEmptySubsequences:false)
+                guard parts.count == 2, parts.allSatisfy({ (1...5).contains($0.count) && $0.utf8.allSatisfy({ (48...57).contains($0) }) }),
+                      let x = Int(parts[0]), let y = Int(parts[1]) else { return nil }
+                return .send(x:x,y:y)
+            }
+        }
+    }
+
+    // An in-memory, low resolution comparison catches shifted conversations,
+    // keyboard changes and edited drafts. The agent must still verify the exact
+    // text and recipient. Ignore the status bar and a thin blinking caret.
+    struct ViewSample {
+        private static let width = 240, height = 480
+        private let pixels: [UInt8]
+        init?(_ frame: CGImage) {
+            let w = Self.width, h = Self.height
+            guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,
+                    space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue),
+                  let data = ctx.data?.assumingMemoryBound(to:UInt8.self) else { return nil }
+            ctx.interpolationQuality = .medium
+            ctx.draw(frame,in:CGRect(x:0,y:0,width:w,height:h))
+            pixels = Array(UnsafeBufferPointer(start:data,count:w*h))
+        }
+
+        func matches(_ other:Self) -> Bool {
+            var minX = Self.width, maxX = -1, minY = Self.height, maxY = -1
+            for i in (Self.width * (Self.height / 20))..<pixels.count {
+                if abs(Int(pixels[i]) - Int(other.pixels[i])) < 18 { continue }
+                let x = i % Self.width, y = i / Self.width
+                minX = min(minX,x); maxX = max(maxX,x)
+                minY = min(minY,y); maxY = max(maxY,y)
+                if maxX-minX > 1 || maxY-minY > 24 { return false }
+            }
+            return true
+        }
+    }
+
+    private var draft: ViewSample?
+
+    private var askedAt: Double?
+    var pending: Bool { askedAt != nil }
+    mutating func cancel() { askedAt = nil; draft = nil }
+    mutating func expire(now:Double) {
+        if let askedAt, now-askedAt >= 45 { cancel() }
+    }
+
+    mutating func ask(hebrew:Bool, now:Double, screen:ViewSample) -> String {
+        draft = screen
+        askedAt = now
+        return hebrew ? "לשלוח את ההודעה המוצגת לנמען שנבחר?" : "Send the message shown to the selected recipient?"
+    }
+
+    func permits(_ body:[String:Any]) -> Bool {
+        guard pending else { return true }
+        if Command.parse(body) != nil { return true }
+        switch body["type"] as? String {
+        case "computer.inspect","computer.wait","computer.sleep": return true
+        default: return false
+        }
+    }
+
+    // An approval must arrive separately, after the question. Consume it
+    // before dispatch so a timeout or delivery failure cannot replay a tap.
+    mutating func consume(arrival:Double, now:Double, speaking:Bool, screen:ViewSample) -> Bool {
+        defer { cancel() }
+        guard let askedAt, !speaking, arrival >= askedAt+1.0, arrival <= now,
+              now-askedAt < 45, draft?.matches(screen) == true else { return false }
+        return true
+    }
+}
+
 // Only editing commands are subject to this guard. The session stays available
 // for speech, navigation and Stop. No field contents are persisted.
 struct TypingRecovery {
@@ -167,6 +257,7 @@ struct TypingRecovery {
     private var lastAttempt = 0.0
 
     static func isEdit(_ body: [String:Any]) -> Bool {
+        if MessageConfirmation.Command.parse(body) != nil { return false }
         if KeyboardInput.nextLayout(body) || GlideCursor.requestsBackspace(body) { return true }
         switch body["type"] as? String {
         case "computer.text":

@@ -7,6 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 swiftc -swift-version 6 -emit-module -emit-library -module-name CellUse Sources/CellUse/*.swift -o "$tmp/libCellUse.dylib" -emit-module-path "$tmp/CellUse.swiftmodule"
 cat > "$tmp/main.swift" <<'SWIFT'
 import Foundation
+import CoreGraphics
 import CellUse
 precondition(AgentReply(["type":"computer.ink","tool":"text1","text":"  Hello  world  "]) == .say("Hello world"))
 precondition(AgentReply(["type":"computer.text","text":"typed input"]) == nil)
@@ -152,6 +153,70 @@ precondition(feedback.ready(previous:lift+0.9,frame:lift+1))
 feedback.published(at:9)
 precondition(!feedback.accepts(arrival:8.9,kind:"computer.click"))
 precondition(feedback.accepts(arrival:9.2,kind:"computer.text"))
+// Simulated live channel. No browser, microphone, networking or Send button.
+let rules = GlideAccount.browsingAndMessages
+for clause in ["open articles", "follow web results", "NEW spoken answer", "ask_send_he", "Never handle credentials", "Never retry a send"] {
+    precondition(rules.contains(clause))
+}
+func command93(_ text:String) -> [String:Any] { ["type":"computer.text","text":text] }
+let ask = command93("[[skydive:ask_send]]")
+let askHE = command93("[[skydive:ask_send_he]]")
+let confirm = command93("[[skydive:send_at:631,843]]")
+let cancel = command93("[[skydive:cancel_send]]")
+typealias SendCommand = MessageConfirmation.Command
+precondition(SendCommand.parse(ask) == .ask(hebrew:false))
+precondition(SendCommand.parse(askHE) == .ask(hebrew:true))
+precondition(SendCommand.parse(confirm) == .send(x:631,y:843))
+precondition(SendCommand.parse(cancel) == .cancel)
+for body in [ask,askHE,confirm,cancel] {
+    precondition(!GlideCursor.permitsCommand(body,outsideApp:false))
+    precondition(!TypingRecovery.isEdit(body))
+    rejected(body)
+}
+for invalid in ["[[skydive:send_at:1,]]","[[skydive:send_at:010,0.5]]","[[skydive:send_at:-2,28]]","[[skydive:send_at:6,7,8]]","do [[skydive:ask_send]]"] {
+    precondition(SendCommand.parse(command93(invalid)) == nil)
+    rejected(command93(invalid))
+}
+func screen93(_ changed:CGRect? = nil) -> MessageConfirmation.ViewSample {
+    let ctx = CGContext(data:nil,width:480,height:960,bitsPerComponent:8,bytesPerRow:480,
+        space:CGColorSpaceCreateDeviceGray(),bitmapInfo:CGImageAlphaInfo.none.rawValue)!
+    ctx.setFillColor(gray:1,alpha:1)
+    ctx.fill(CGRect(x:0,y:0,width:480,height:960))
+    ctx.setFillColor(gray:0,alpha:1)
+    ctx.fill(CGRect(x:46,y:225,width:210,height:18))
+    if let changed { ctx.fill(changed) }
+    return MessageConfirmation.ViewSample(ctx.makeImage()!)!
+}
+let screen = screen93()
+let changed = screen93(CGRect(x:259,y:225,width:18,height:18))
+let switched = screen93(CGRect(x:64,y:854,width:80,height:12))
+let caret = screen93(CGRect(x:260,y:224,width:2,height:20))
+let clockOnly = screen93(CGRect(x:0,y:930,width:90,height:20))
+precondition(screen.matches(caret) && screen.matches(clockOnly))
+precondition(!screen.matches(changed) && !screen.matches(switched))
+let click93:[String:Any] = ["type":"computer.click","x":631.0,"y":843.0]
+var approval = MessageConfirmation()
+precondition(approval.permits(click93))
+precondition(!approval.consume(arrival:1,now:1,speaking:false,screen:screen))
+let englishQuestion = approval.ask(hebrew:false,now:2,screen:screen)
+precondition(englishQuestion.hasSuffix("?") && !approval.permits(click93) && !approval.permits(command93("other")))
+precondition(approval.permits(cancel) && approval.permits(confirm))
+precondition(approval.consume(arrival:6,now:6,speaking:false,screen:caret))
+precondition(!approval.consume(arrival:7,now:7,speaking:false,screen:screen))
+for (when,speaking,view) in [(10.0,false,screen),(11.1,true,screen),(16.0,false,changed),(18.0,false,switched),(56.0,false,screen)] {
+    let question = approval.ask(hebrew:true,now:10,screen:screen)
+    precondition(question.contains("לשלוח"))
+    precondition(!approval.consume(arrival:when,now:when,speaking:speaking,screen:view))
+    precondition(!approval.pending)
+}
+_ = approval.ask(hebrew:false,now:80,screen:screen)
+approval.cancel()
+precondition(!approval.consume(arrival:83,now:83,speaking:false,screen:screen))
+_ = approval.ask(hebrew:false,now:90,screen:screen)
+approval.expire(now:135)
+precondition(!approval.pending)
+print("Browser rules, English and Hebrew confirmation, draft changes, expiry, cancellation and replay checks passed")
+
 let ncToken = ["type":"computer.text","text":"[[skydive:notification_center]]"]
 precondition(!TypingRecovery.isEdit(ncToken))
 precondition(!GlideCursor.permitsCommand(ncToken,outsideApp:false))
